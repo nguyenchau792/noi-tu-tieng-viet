@@ -3471,7 +3471,9 @@ function finishGame(won, reasonText) {
 
   playTone(won ? 'win' : 'lose');
 
-  document.getElementById('endTitle').textContent = won ? `🎉 ${playerProfile.name} chiến thắng!` : '🏁 Ván đấu kết thúc';
+  document.getElementById('endTitle').textContent = state.mode === 'pve'
+    ? (won ? '🎉 Bạn thắng!' : '🏁 Bạn thua')
+    : (won ? `🎉 ${playerProfile.name} chiến thắng!` : '🏁 Ván đấu kết thúc');
   document.getElementById('endReason').textContent = reasonText;
   document.getElementById('endScoreCount').textContent = state.score;
   document.getElementById('endChainCount').textContent = state.chain.length;
