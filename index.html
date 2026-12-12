@@ -2633,8 +2633,9 @@ function showToast(msg) {
 let state = {
   mode: 'pve',
   difficulty: 'medium',
-  timerSec: 30,
-  timeLeft: 30,
+  // Lấy thời gian mặc định trực tiếp từ lựa chọn trên giao diện.
+  timerSec: Number(document.getElementById('timerSelect')?.value ?? 30),
+  timeLeft: Number(document.getElementById('timerSelect')?.value ?? 30),
   timerInterval: null,
   aiTimeout: null,
   turnStartedAt: Date.now(),
@@ -2763,6 +2764,13 @@ function isValidVietnameseWordPhrase(phrase) {
 function initRoundWithWord(startWord) {
   clearInterval(state.timerInterval);
   clearTimeout(state.aiTimeout);
+
+  // Đồng bộ lại thời gian đã chọn mỗi khi bắt đầu hoặc chơi lại một ván.
+  const selectedTimer = document.getElementById('timerSelect');
+  if (selectedTimer) {
+    state.timerSec = Number(selectedTimer.value);
+  }
+  state.timeLeft = state.timerSec;
 
   const parts = splitWords(startWord);
   state.initialWord = startWord;
@@ -3482,6 +3490,7 @@ document.getElementById('diffSelect').addEventListener('change', (e) => {
 
 document.getElementById('timerSelect').addEventListener('change', (e) => {
   state.timerSec = Number(e.target.value);
+  state.timeLeft = state.timerSec;
   resetTurnTimer();
 });
 
