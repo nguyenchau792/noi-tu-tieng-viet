@@ -1223,7 +1223,7 @@ if ('serviceWorker' in navigator) {
     <p>2. Tiếng đầu của từ mới phải <strong>trùng khớp</strong> (bao gồm cả dấu thanh) với tiếng cuối của từ trước đó. Ví dụ: <em>mùa <strong>thu</strong></em> → <em><strong>thu</strong> đông</em> → <em><strong>đông</strong> lạnh</em>.</p>
     <p>3. <strong>Hệ thống điểm &amp; Combo:</strong> Trả lời nhanh trong 5 giây đầu giúp tăng chuỗi Combo (tối đa x5) để nhân điểm số.</p>
     <p>4. <strong>Kho từ vựng mở rộng tự động:</strong> Ứng dụng tích hợp sẵn kho từ ghép tiếng Việt lớn, tự động tải thêm bộ từ điển chuẩn về lưu offline trên trình duyệt, Chỉ những từ ghép <strong>có nghĩa (có trong từ điển)</strong> mới được ghép; từ vô nghĩa sẽ bị báo lỗi.</p>
-    <p>5. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt hoặc không còn từ nào trong từ điển để nối tiếp, người tới lượt sẽ thua và ván đấu kết thúc.</p>
+    <p>5. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt (kể cả khi không còn từ nào để nối tiếp), người tới lượt sẽ thua và ván đấu kết thúc.</p>
     <div class="modal-actions">
       <button class="primary" data-close="rulesModal">Đã hiểu</button>
     </div>
@@ -2388,40 +2388,11 @@ function submitWord(rawInput, actor = null, isRemote = false, remoteGain = null)
   renderGame();
   startTimer(false);
 
-  if (handleNoMovesLeft()) return;
-
   if (state.mode === "pve" && state.currentTurn === "p2") {
     scheduleAiTurn();
   } else {
     focusPlayerInput();
   }
-}
-
-// Từ điển không còn từ nào để nối tiếp -> người tới lượt hết nước đi và thua
-function handleNoMovesLeft() {
-  if (state.gameOver || !state.started) return false;
-  const target = getLastSyllable();
-  if (getAvailableMoves(target).length > 0) return false;
-
-  if (state.mode === "pve") {
-    if (state.currentTurn === "p2") return false; // máy tự xử lý trong scheduleAiTurn
-    endGame(false, `Không còn từ nào trong từ điển để nối tiếp "${target}"! Bạn hết nước đi nên thua cuộc.`);
-    return true;
-  }
-  if (state.mode === "pvp") {
-    const p1Turn = state.currentTurn === "p1";
-    const loser = p1Turn ? (playerProfile.p1Name || "Người chơi 1") : (playerProfile.p2Name || "Người chơi 2");
-    endGame(!p1Turn, `Không còn từ nào trong từ điển để nối tiếp "${target}"! ${loser} hết nước đi và thua cuộc.`);
-    return true;
-  }
-  // Online: mỗi bên chỉ tự xét lượt của MÌNH rồi báo cho đối thủ (tránh 2 từ điển khác nhau gây lệch)
-  const myTurn = (isHost && state.currentTurn === "p1") || (!isHost && state.currentTurn === "p2");
-  if (myTurn) {
-    sendOnline({ type: "stuck" });
-    endGame(false, `Không còn từ nào trong từ điển để nối tiếp "${target}"! Bạn hết nước đi nên thua cuộc.`);
-    return true;
-  }
-  return false;
 }
 
 function scheduleAiTurn() {
@@ -2766,10 +2737,6 @@ function setupConnectionHandlers(c) {
       case "timeout":
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
         endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
-        break;
-      case "stuck":
-        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
-        endGame(true, "Đối thủ không còn từ nào để nối tiếp! Bạn thắng!");
         break;
       case "request_restart":
         if (isHost) {
