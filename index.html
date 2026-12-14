@@ -1222,8 +1222,8 @@ if ('serviceWorker' in navigator) {
     <p>1. Mỗi từ ghép trong chuỗi gồm <strong>2 tiếng</strong> có nghĩa trong tiếng Việt.</p>
     <p>2. Tiếng đầu của từ mới phải <strong>trùng khớp</strong> (bao gồm cả dấu thanh) với tiếng cuối của từ trước đó. Ví dụ: <em>mùa <strong>thu</strong></em> → <em><strong>thu</strong> đông</em> → <em><strong>đông</strong> lạnh</em>.</p>
     <p>3. <strong>Hệ thống điểm &amp; Combo:</strong> Trả lời nhanh trong 5 giây đầu giúp tăng chuỗi Combo (tối đa x5) để nhân điểm số.</p>
-    <p>4. <strong>Kho từ vựng mở rộng tự động:</strong> Ứng dụng tích hợp sẵn kho từ ghép tiếng Việt lớn, tự động tải thêm bộ từ điển chuẩn về lưu offline trên trình duyệt, đồng thời tự động bổ sung mọi từ mới học được trong khi chơi.</p>
-    <p>5. Không dùng lại từ ghép đã xuất hiện trong cùng một ván. Nếu hết thời gian của lượt hoặc không còn từ nào nối tiếp được, ván đấu sẽ kết thúc.</p>
+    <p>4. <strong>Kho từ vựng mở rộng tự động:</strong> Ứng dụng tích hợp sẵn kho từ ghép tiếng Việt lớn, tự động tải thêm bộ từ điển chuẩn về lưu offline trên trình duyệt, Chỉ những từ ghép <strong>có nghĩa (có trong từ điển)</strong> mới được ghép; từ vô nghĩa sẽ bị báo lỗi.</p>
+    <p>5. Từ ghép đã xuất hiện trong cùng một ván thì <strong>không được ghép lại</strong>. Nếu hết thời gian của lượt hoặc không còn từ nào trong từ điển để nối tiếp, người tới lượt sẽ thua và ván đấu kết thúc.</p>
     <div class="modal-actions">
       <button class="primary" data-close="rulesModal">Đã hiểu</button>
     </div>
@@ -1582,6 +1582,19 @@ function saveStats(st) {
 }
 
 let customWords = loadCustomDict();
+// Bản cũ tự lưu MỌI từ người chơi gõ (kể cả từ vô nghĩa) vào "từ tự thêm". Dọn một lần, có sao lưu.
+(function migrateAutoLearnedWords() {
+  const FLAG = "noitu_custom_cleaned_v3";
+  try {
+    if (localStorage.getItem(FLAG)) return;
+    if (customWords.length) {
+      localStorage.setItem("noitu_custom_dict_v2_backup", JSON.stringify(customWords));
+      customWords = [];
+      saveCustomDict(customWords);
+    }
+    localStorage.setItem(FLAG, "1");
+  } catch (e) {}
+})();
 let externalWords = loadExternalDict();
 let stats = loadStats();
 let dictionarySet = new Set();
@@ -2209,8 +2222,8 @@ function renderGame() {
 
   const moves = getAvailableMoves(target);
   elPossibleInfo.textContent = moves.length > 0
-    ? `${moves.length.toLocaleString("vi-VN")} từ trong kho (nhận mọi từ 2 tiếng hợp lệ)`
-    : `Kho có 0 từ nối sẵn — bạn vẫn có thể nhập từ ghép 2 tiếng bất kỳ`;
+    ? `${moves.length.toLocaleString("vi-VN")} từ có thể nối trong từ điển (chỉ nhận từ có nghĩa)`
+    : `Không còn từ nào trong từ điển để nối tiếp`;
 
   const p1Label = playerProfile.p1Name || "Người chơi 1";
   const p2Label = playerProfile.p2Name || "Người chơi 2";
@@ -2308,24 +2321,24 @@ function submitWord(rawInput, actor = null, isRemote = false, remoteGain = null)
   }
 
   if (state.usedSet.has(fullWord)) {
-    setFeedback(`Từ "${fullWord}" đã được dùng trong ván này rồi!`, "err");
+    setFeedback(`Từ "${fullWord}" đã được ghép rồi, không được ghép lại!`, "err");
     playSfx("error");
     focusPlayerInput();
     return;
   }
 
+  // Chỉ nhận từ ghép CÓ NGHĨA (có trong từ điển). Từ vô nghĩa thì báo lỗi, không cho ghép.
+  // Nước đi của đối thủ online đã được máy của họ kiểm tra rồi (từ điển 2 máy có thể lệch
+  // nhau do từ tự thêm), nên ở đây chỉ kiểm tra định dạng để 2 bên không bị lệch ván.
   const isInDict = dictionarySet.has(fullWord);
   if (!isInDict) {
-    if (!isValidTwoSyllableVietnamese(fullWord)) {
-      setFeedback(`"${fullWord}" không đúng định dạng từ ghép 2 tiếng!`, "err");
+    if (!isRemote) {
+      setFeedback(`"${fullWord}" không có nghĩa (không có trong từ điển) nên không được ghép!`, "err");
       playSfx("error");
       focusPlayerInput();
       return;
     }
-    customWords.unshift(fullWord);
-    saveCustomDict(customWords);
-    rebuildDictionary();
-    showToast(`✨ Đã học thêm từ mới "${fullWord}" vào từ điển!`);
+    if (!isValidTwoSyllableVietnamese(fullWord)) return;
   }
 
   const who = actor || state.currentTurn;
@@ -2375,11 +2388,40 @@ function submitWord(rawInput, actor = null, isRemote = false, remoteGain = null)
   renderGame();
   startTimer(false);
 
+  if (handleNoMovesLeft()) return;
+
   if (state.mode === "pve" && state.currentTurn === "p2") {
     scheduleAiTurn();
   } else {
     focusPlayerInput();
   }
+}
+
+// Từ điển không còn từ nào để nối tiếp -> người tới lượt hết nước đi và thua
+function handleNoMovesLeft() {
+  if (state.gameOver || !state.started) return false;
+  const target = getLastSyllable();
+  if (getAvailableMoves(target).length > 0) return false;
+
+  if (state.mode === "pve") {
+    if (state.currentTurn === "p2") return false; // máy tự xử lý trong scheduleAiTurn
+    endGame(false, `Không còn từ nào trong từ điển để nối tiếp "${target}"! Bạn hết nước đi nên thua cuộc.`);
+    return true;
+  }
+  if (state.mode === "pvp") {
+    const p1Turn = state.currentTurn === "p1";
+    const loser = p1Turn ? (playerProfile.p1Name || "Người chơi 1") : (playerProfile.p2Name || "Người chơi 2");
+    endGame(!p1Turn, `Không còn từ nào trong từ điển để nối tiếp "${target}"! ${loser} hết nước đi và thua cuộc.`);
+    return true;
+  }
+  // Online: mỗi bên chỉ tự xét lượt của MÌNH rồi báo cho đối thủ (tránh 2 từ điển khác nhau gây lệch)
+  const myTurn = (isHost && state.currentTurn === "p1") || (!isHost && state.currentTurn === "p2");
+  if (myTurn) {
+    sendOnline({ type: "stuck" });
+    endGame(false, `Không còn từ nào trong từ điển để nối tiếp "${target}"! Bạn hết nước đi nên thua cuộc.`);
+    return true;
+  }
+  return false;
 }
 
 function scheduleAiTurn() {
@@ -2425,7 +2467,7 @@ function useHint() {
   const target = getLastSyllable();
   const moves = getAvailableMoves(target);
   if (!moves.length) {
-    setFeedback(`Kho từ điển hiện chưa có từ nối cho "${target}", bạn có thể gõ từ ghép 2 tiếng bất kỳ để bổ sung!`, "warn");
+    setFeedback(`Từ điển không còn từ nào để nối tiếp "${target}"!`, "warn");
     focusPlayerInput();
     return;
   }
@@ -2725,6 +2767,10 @@ function setupConnectionHandlers(c) {
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
         endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
         break;
+      case "stuck":
+        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
+        endGame(true, "Đối thủ không còn từ nào để nối tiếp! Bạn thắng!");
+        break;
       case "request_restart":
         if (isHost) {
           showToast("Đối thủ yêu cầu chơi lại. Đang tạo ván mới...");
@@ -2968,7 +3014,7 @@ function renderDictModal() {
 
   filterStatusEl.innerHTML = `Từ mới bổ sung gần đây (<span id="dictCustomTotal">${customWords.length}</span>):`;
   if (!customWords.length) {
-    listEl.innerHTML = `<span style="color:var(--muted);font-size:0.86rem;">Chưa có từ tự thêm. Mọi từ mới bạn gõ hợp lệ trong game sẽ tự động lưu tại đây!</span>`;
+    listEl.innerHTML = `<span style="color:var(--muted);font-size:0.86rem;">Chưa có từ tự thêm. Từ bạn thêm bằng nút "+ Thêm từ" ở trên sẽ lưu tại đây.</span>`;
     return;
   }
   customWords.slice(0, 60).forEach((w, idx) => {
