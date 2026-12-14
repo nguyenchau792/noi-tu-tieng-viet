@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nối Từ Tiếng Việt &amp; Nối Từ Online</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="var f=document.createElement('script');f.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(f);"></script>
 <style>
 :root {
   --bg: #f6f4ef;
@@ -523,6 +523,152 @@ select:disabled {
   flex: 1;
 }
 
+.room-code {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: 0.2em;
+  padding: 1px 10px 1px 14px;
+  margin: 0 2px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px dashed #f3c4c0;
+  border-radius: 8px;
+  cursor: pointer;
+  user-select: all;
+}
+
+.online-row input#joinCodeInput {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-weight: 700;
+}
+
+.chat-box {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.chat-head {
+  width: 100%;
+  justify-content: space-between;
+  border: none;
+  border-radius: 0;
+  background: var(--surface-2);
+  padding: 9px 13px;
+}
+
+.chat-head .chat-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.chat-unread {
+  background: var(--accent);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0 7px;
+  min-width: 20px;
+  text-align: center;
+}
+
+.chat-caret { transition: transform 0.15s ease; }
+.chat-box.collapsed .chat-caret { transform: rotate(-90deg); }
+.chat-box.collapsed .chat-body { display: none; }
+
+.chat-log {
+  height: 170px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: #fbfaf6;
+}
+
+.chat-empty {
+  margin: auto;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.chat-msg {
+  align-self: flex-start;
+  max-width: 85%;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.92rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.chat-msg.me {
+  align-self: flex-end;
+  background: var(--accent-soft);
+  border-color: #f3c4c0;
+}
+
+.chat-msg .chat-meta {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 1px;
+}
+
+.chat-sys {
+  align-self: center;
+  font-size: 0.76rem;
+  color: var(--muted);
+  background: var(--surface-2);
+  padding: 2px 10px;
+  border-radius: 999px;
+  text-align: center;
+}
+
+.chat-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px 0;
+}
+
+.chat-chip {
+  font-size: 0.84rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+  padding: 8px 12px 12px;
+}
+
+.chat-input-row input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 16px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.chat-input-row input:disabled { background: var(--surface-2); }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -924,8 +1070,29 @@ if ('serviceWorker' in navigator) {
     <div class="online-row">
       <button id="btnCreateRoom" class="primary">Tạo phòng mới</button>
       <button id="btnCopyInvite" disabled>📋 Sao chép link mời</button>
-      <input id="joinCodeInput" type="text" placeholder="Nhập mã phòng để vào...">
+      <input id="joinCodeInput" type="text" placeholder="Nhập mã phòng (VD: K7M2P)" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false">
       <button id="btnJoinRoom">Vào phòng</button>
+    </div>
+
+    <div class="chat-box" id="chatBox">
+      <button type="button" class="chat-head" id="chatToggle" aria-expanded="true" aria-controls="chatBody">
+        <span class="chat-title">💬 Trò chuyện <span class="chat-unread" id="chatUnread" hidden>0</span></span>
+        <span class="chat-caret">▾</span>
+      </button>
+      <div class="chat-body" id="chatBody">
+        <div class="chat-log" id="chatLog" aria-live="polite"></div>
+        <div class="chat-quick">
+          <button type="button" class="chat-chip" data-text="👍" disabled>👍</button>
+          <button type="button" class="chat-chip" data-text="😂" disabled>😂</button>
+          <button type="button" class="chat-chip" data-text="🔥" disabled>🔥</button>
+          <button type="button" class="chat-chip" data-text="Nhanh lên nào!" disabled>Nhanh lên nào!</button>
+          <button type="button" class="chat-chip" data-text="GG!" disabled>GG!</button>
+        </div>
+        <div class="chat-input-row">
+          <input id="chatInput" type="text" maxlength="200" autocomplete="off" placeholder="Chat sẽ mở khi đối thủ vào phòng" disabled>
+          <button type="button" id="btnChatSend" class="primary" disabled>Gửi</button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1564,6 +1731,10 @@ let peer = null;
 let conn = null;
 let isHost = false;
 let onlineConnected = false;
+let onlineOpponent = null;
+let currentRoomCode = null;
+let lastChatSentAt = 0;
+let chatUnread = 0;
 
 const elMode = document.getElementById("modeSelect");
 const elDiff = document.getElementById("diffSelect");
@@ -1595,6 +1766,13 @@ const elJoinCodeInput = document.getElementById("joinCodeInput");
 const elBtnJoinRoom = document.getElementById("btnJoinRoom");
 const elPauseOverlay = document.getElementById("pauseOverlay");
 const elBtnPauseResume = document.getElementById("btnPauseResume");
+const elChatBox = document.getElementById("chatBox");
+const elChatToggle = document.getElementById("chatToggle");
+const elChatUnread = document.getElementById("chatUnread");
+const elChatLog = document.getElementById("chatLog");
+const elChatInput = document.getElementById("chatInput");
+const elBtnChatSend = document.getElementById("btnChatSend");
+const elChatChips = document.querySelectorAll(".chat-chip");
 
 function showToast(msg) {
   const t = document.getElementById("toast");
@@ -1671,6 +1849,7 @@ function focusPlayerInput() {
   if (!isHumanTurnNow()) return;
   state.focusTimeoutId = setTimeout(() => {
     if (!isHumanTurnNow()) return;
+    if (document.activeElement === elChatInput) return; // đừng giật focus khi đang gõ chat
     elWordInput.disabled = false;
     elWordInput.focus();
   }, 20);
@@ -1865,7 +2044,7 @@ function beginGame() {
   if (state.mode === "online" && !(isHost && onlineConnected)) return;
   setupRound(state.initialWord, false, true);
   if (state.mode === "online" && isHost) {
-    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration });
+    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration, round: state.roundNumber });
   }
 }
 
@@ -1884,7 +2063,7 @@ function startNewGame(customStartWord = null, broadcast = true) {
   setupRound(startWord, true);
 
   if (state.mode === "online" && isHost && broadcast) {
-    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration });
+    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration, round: state.roundNumber });
   }
 }
 
@@ -1900,7 +2079,7 @@ function restartFromBeginning() {
       return;
     }
     setupRound(state.initialWord, false);
-    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration });
+    sendOnline({ type: "start_game", startWord: state.initialWord, turnDuration: state.turnDuration, round: state.roundNumber });
     showToast(`Đã bắt đầu lại từ đầu với từ "${state.initialWord}"!`);
     return;
   }
@@ -1918,18 +2097,34 @@ function updateLivePreview() {
   }
   const typedParts = typed.split(" ");
   const secondPart = typedParts.length >= 2 && typedParts[0] === target ? typedParts.slice(1).join(" ") : typed;
-  elLivePreview.innerHTML = `Từ ghép của bạn: <strong>${target} ${secondPart}</strong>`;
+  elLivePreview.innerHTML = `Từ ghép của bạn: <strong>${escapeHtml(target)} ${escapeHtml(secondPart)}</strong>`;
 }
 
 function renderPlayerBar() {
   const rank1 = getRankInfo(stats.xp);
-  const p1Name = playerProfile.p1Name || "Người chơi 1";
-  document.getElementById("p1Avatar").textContent = playerProfile.p1Avatar || "🦊";
-  document.getElementById("p1DisplayName").textContent = p1Name;
-  document.getElementById("p1RankBadge").textContent = rank1.label;
+  const myName = playerProfile.p1Name || "Người chơi 1";
+  const myAvatar = playerProfile.p1Avatar || "🦊";
+  // Online: thẻ trái luôn là CHỦ PHÒNG (đi trước), thẻ phải là KHÁCH.
+  // Phía khách thì thẻ trái là đối thủ, thẻ phải là chính mình.
+  const guestView = state.mode === "online" && !isHost;
+  const opp = onlineOpponent;
+  const btnEditP1 = document.getElementById("btnEditP1");
   document.getElementById("p1RoundScore").textContent = state.p1Score;
-  document.getElementById("p1Record").textContent = `${stats.wins}W - ${stats.losses}L`;
-  document.getElementById("p1XpBar").style.width = `${rank1.progressPct}%`;
+  if (guestView) {
+    document.getElementById("p1Avatar").textContent = (opp && opp.avatar) || "🌐";
+    document.getElementById("p1DisplayName").textContent = (opp && opp.name) || "Chủ phòng";
+    document.getElementById("p1RankBadge").textContent = (opp && opp.rank) || "Chủ phòng";
+    document.getElementById("p1Record").textContent = "—";
+    document.getElementById("p1XpBar").style.width = "0%";
+    btnEditP1.style.display = "none";
+  } else {
+    document.getElementById("p1Avatar").textContent = myAvatar;
+    document.getElementById("p1DisplayName").textContent = myName;
+    document.getElementById("p1RankBadge").textContent = rank1.label;
+    document.getElementById("p1Record").textContent = `${stats.wins}W - ${stats.losses}L`;
+    document.getElementById("p1XpBar").style.width = `${rank1.progressPct}%`;
+    btnEditP1.style.display = "";
+  }
 
   const p2AvatarEl = document.getElementById("p2Avatar");
   const p2NameEl = document.getElementById("p2DisplayName");
@@ -1951,10 +2146,16 @@ function renderPlayerBar() {
     p2BadgeEl.textContent = "Đối thủ tại chỗ";
     p2MetaEl.textContent = state.currentTurn === "p2" && !state.gameOver ? "Đang tới lượt" : "Đang chờ lượt";
     btnEditP2.style.display = "inline-flex";
+  } else if (guestView) {
+    p2AvatarEl.textContent = myAvatar;
+    p2NameEl.textContent = myName;
+    p2BadgeEl.textContent = rank1.label;
+    p2MetaEl.textContent = onlineConnected ? "Bạn • Đã kết nối" : "Bạn • Mất kết nối";
+    btnEditP2.style.display = "none";
   } else {
-    p2AvatarEl.textContent = "🌐";
-    p2NameEl.textContent = onlineConnected ? "Đối thủ Trực tuyến" : "Đang chờ đối thủ...";
-    p2BadgeEl.textContent = "Online P2P";
+    p2AvatarEl.textContent = (onlineConnected && opp && opp.avatar) || "🌐";
+    p2NameEl.textContent = onlineConnected ? ((opp && opp.name) || "Đối thủ Trực tuyến") : "Đang chờ đối thủ...";
+    p2BadgeEl.textContent = (onlineConnected && opp && opp.rank) || "Online P2P";
     p2MetaEl.textContent = onlineConnected ? "Đã kết nối phòng" : "Chưa kết nối";
     btnEditP2.style.display = "none";
   }
@@ -1976,7 +2177,8 @@ function renderPlayerBar() {
       p2Card.classList.add("active-turn");
     }
   } else if (state.gameOver && state.lastOutcome) {
-    if (state.lastOutcome.p1Won) {
+    const leftWon = guestView ? !state.lastOutcome.p1Won : state.lastOutcome.p1Won;
+    if (leftWon) {
       p1Card.classList.add("winner-card");
       p2Card.classList.add("loser-card");
       p1OutcomeEl.innerHTML = `<span class="outcome-pill win">🏆 THẮNG</span>`;
@@ -2052,21 +2254,27 @@ function renderGame() {
   document.getElementById("btnHint").disabled = !canType || state.hintsLeft <= 0;
   elBtnPauseResume.disabled = !state.started || state.gameOver || state.mode === "online";
   refreshStartOverlay();
+  updateChatUI();
 
   elChainList.innerHTML = "";
   state.chain.forEach((item, idx) => {
     const pill = document.createElement("span");
     pill.className = "chain-pill" + (idx === state.chain.length - 1 ? " latest" : "");
     let whoLabel = "Khởi đầu";
-    if (item.by === "p1") whoLabel = state.mode === "pvp" ? p1Label : (state.mode === "pve" ? p1Label : "Chủ phòng");
-    if (item.by === "p2") whoLabel = state.mode === "pve" ? "Máy" : (state.mode === "pvp" ? p2Label : "Khách");
-    pill.innerHTML = `<span>${idx + 1}. ${item.word}</span><span class="who">${whoLabel}</span>`;
+    if (item.by === "p1") whoLabel = state.mode === "online" ? onlineNameOf("p1") : p1Label;
+    if (item.by === "p2") whoLabel = state.mode === "pve" ? "Máy" : (state.mode === "pvp" ? p2Label : onlineNameOf("p2"));
+    const wordSpan = document.createElement("span");
+    wordSpan.textContent = `${idx + 1}. ${item.word}`;
+    const whoSpan = document.createElement("span");
+    whoSpan.className = "who";
+    whoSpan.textContent = whoLabel;
+    pill.append(wordSpan, whoSpan);
     elChainList.appendChild(pill);
   });
   elChainList.scrollTop = elChainList.scrollHeight;
 }
 
-function submitWord(rawInput, actor = null, isRemote = false) {
+function submitWord(rawInput, actor = null, isRemote = false, remoteGain = null) {
   if (!state.started || state.gameOver || state.isPaused) return;
 
   const target = getLastSyllable();
@@ -2127,13 +2335,16 @@ function submitWord(rawInput, actor = null, isRemote = false) {
   elHintsBox.innerHTML = "";
 
   const elapsedSec = (Date.now() - state.turnStartTime) / 1000;
-  if (!isRemote && (who === "p1" || state.mode === "pvp")) {
+  let gainedPoints = 10;
+  // Online: cả chủ phòng lẫn khách đều được tính combo/điểm cho nước đi của chính mình
+  if (!isRemote && (who === "p1" || state.mode === "pvp" || state.mode === "online")) {
     if (elapsedSec <= 5) {
       state.combo = Math.min(5, state.combo + 1);
     } else {
       state.combo = 1;
     }
     const gained = 10 * state.combo;
+    gainedPoints = gained;
     state.score += gained;
     if (who === "p1") {
       state.p1Score += gained;
@@ -2142,10 +2353,13 @@ function submitWord(rawInput, actor = null, isRemote = false) {
     }
     setFeedback(`Hợp lệ: "${fullWord}" (+${gained} điểm • Combo x${state.combo})`, "ok");
   } else {
+    const bonus = isRemote && Number.isFinite(remoteGain)
+      ? Math.max(0, Math.min(60, Math.round(remoteGain)))
+      : 10;
     if (who === "p2") {
-      state.p2Score += 10;
+      state.p2Score += bonus;
     } else if (who === "p1") {
-      state.p1Score += 10;
+      state.p1Score += bonus;
     }
     setFeedback(`Đã nối: "${fullWord}"`, "ok");
   }
@@ -2153,7 +2367,7 @@ function submitWord(rawInput, actor = null, isRemote = false) {
   playSfx("move");
 
   if (state.mode === "online" && !isRemote) {
-    sendOnline({ type: "move", word: fullWord });
+    sendOnline({ type: "move", word: fullWord, gained: gainedPoints });
   }
 
   // Chuyển lượt sang người/bên tiếp theo và cho họ quyền đi bình thường
@@ -2247,7 +2461,7 @@ function endGame(playerWon, reasonText) {
   const p1Name = playerProfile.p1Name || "Người chơi 1";
   const p2Name = state.mode === "pve"
     ? "Máy AI"
-    : (state.mode === "pvp" ? (playerProfile.p2Name || "Người chơi 2") : "Đối thủ Trực tuyến");
+    : (state.mode === "pvp" ? (playerProfile.p2Name || "Người chơi 2") : ((onlineOpponent && onlineOpponent.name) || "Đối thủ Trực tuyến"));
 
   const p1Won = Boolean(playerWon);
   const winnerName = p1Won ? p1Name : p2Name;
@@ -2274,98 +2488,271 @@ function endGame(playerWon, reasonText) {
   document.getElementById("endTitle").textContent = p1Won
     ? `🏆 ${winnerName} Chiến Thắng!`
     : `💥 ${loserName} Thua Cuộc!`;
-  document.getElementById("endWinnerBox").innerHTML = `🏆 Thắng: <strong>${winnerName}</strong>`;
-  document.getElementById("endLoserBox").innerHTML = `💥 Thua: <strong>${loserName}</strong>`;
+  document.getElementById("endWinnerBox").innerHTML = `🏆 Thắng: <strong>${escapeHtml(winnerName)}</strong>`;
+  document.getElementById("endLoserBox").innerHTML = `💥 Thua: <strong>${escapeHtml(loserName)}</strong>`;
   document.getElementById("endReason").textContent = reasonText;
   document.getElementById("endScoreCount").textContent = state.score;
   document.getElementById("endChainCount").textContent = state.chain.length;
 
   const recap = document.getElementById("endRecapList");
-  recap.innerHTML = state.chain.map((item, i) => `<div><strong>${i + 1}.</strong> ${item.word}</div>`).join("");
+  recap.innerHTML = state.chain.map((item, i) => `<div><strong>${i + 1}.</strong> ${escapeHtml(item.word)}</div>`).join("");
   openModal("endModal");
 }
 
-function initPeer(customId = null) {
-  if (peer) {
-    peer.destroy();
-    peer = null;
-  }
-  onlineConnected = false;
-  elBtnCopyInvite.disabled = true;
-  elOnlineStatus.textContent = "Đang khởi tạo kết nối trực tuyến...";
+// ===================== ONLINE: PHÒNG + CHAT =====================
+const ROOM_PREFIX = "noitu-vn-";                          // tiền tố riêng để không đụng ID của app khác trên server PeerJS
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // bỏ 0/O/1/I cho dễ đọc, dễ đánh máy
+const ROOM_CODE_LEN = 5;                                  // ~33 triệu tổ hợp
 
-  peer = customId ? new Peer(customId) : new Peer();
+function escapeHtml(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]
+  ));
+}
+
+// Làm sạch văn bản nhận từ mạng: bỏ ký tự điều khiển, cắt theo số ký tự (không cắt đôi emoji)
+function cleanText(value, max) {
+  const text = String(value == null ? "" : value)
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Array.from(text).slice(0, max).join("");
+}
+
+function generateRoomCode() {
+  const buf = new Uint32Array(ROOM_CODE_LEN);
+  crypto.getRandomValues(buf);
+  return Array.from(buf, (n) => ROOM_ALPHABET[n % ROOM_ALPHABET.length]).join("");
+}
+
+// Chấp nhận: "k7m2p", "K7M 2P", cả link mời "...?room=K7M2P"
+function normalizeRoomCode(raw) {
+  let text = String(raw || "");
+  const m = text.match(/[?&]room=([^&#\s]+)/i);
+  if (m) {
+    try { text = decodeURIComponent(m[1]); } catch (_) { text = m[1]; }
+  }
+  text = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (text.startsWith("NOITUVN") && text.length > 7) text = text.slice(7);
+  return text.slice(0, 12);
+}
+
+function onlineNameOf(side) {
+  const mine = playerProfile.p1Name || "Người chơi 1";
+  const theirs = onlineOpponent && onlineOpponent.name;
+  const iAmThatSide = (side === "p1") === isHost; // chủ phòng = p1, khách = p2
+  if (iAmThatSide) return mine;
+  return theirs || (side === "p1" ? "Chủ phòng" : "Khách");
+}
+
+function setOnlineStatus(text) {
+  elOnlineStatus.textContent = text;
+}
+
+function setRoomStatus(code, suffix) {
+  elOnlineStatus.textContent = "";
+  elOnlineStatus.append("Mã phòng: ");
+  const chip = document.createElement("span");
+  chip.className = "room-code";
+  chip.textContent = code;
+  chip.title = "Bấm để sao chép mã phòng";
+  chip.onclick = () => copyToClipboard(code, `Đã sao chép mã phòng ${code}!`, `Mã phòng của bạn: ${code}`);
+  elOnlineStatus.append(chip, " — " + suffix);
+}
+
+function copyToClipboard(text, okMsg, failMsg) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text).then(() => showToast(okMsg)).catch(() => showToast(failMsg));
+  } else {
+    showToast(failMsg);
+  }
+}
+
+function describePeerError(err) {
+  switch (err && err.type) {
+    case "peer-unavailable":
+      return "Không tìm thấy phòng này. Hãy kiểm tra lại mã phòng (chủ phòng phải đang mở trang).";
+    case "network":
+    case "socket-error":
+    case "socket-closed":
+    case "server-error":
+      return "Không kết nối được máy chủ ghép cặp. Hãy kiểm tra mạng rồi thử lại.";
+    case "webrtc":
+      return "Kết nối trực tiếp giữa 2 máy thất bại (có thể do mạng/tường lửa chặn). Hãy thử lại hoặc đổi mạng.";
+    case "browser-incompatible":
+      return "Trình duyệt này không hỗ trợ chơi trực tuyến.";
+    default:
+      return "Lỗi kết nối: " + ((err && (err.type || err.message)) || "không rõ");
+  }
+}
+
+function teardownOnline() {
+  const oldConn = conn;
+  const oldPeer = peer;
+  conn = null;   // gán null trước để các handler cũ tự bỏ qua sự kiện "close"
+  peer = null;
+  if (oldConn) { try { oldConn.close(); } catch (_) {} }
+  if (oldPeer) { try { oldPeer.destroy(); } catch (_) {} }
+  onlineConnected = false;
+  onlineOpponent = null;
+  currentRoomCode = null;
+  elBtnCopyInvite.disabled = true;
+}
+
+function initPeer(attempt = 0) {
+  teardownOnline();
+  stopTimer();
+  if (state.started && !state.gameOver) state.started = false;
+  if (attempt === 0) chatClear();
+
+  if (typeof Peer === "undefined") {
+    setOnlineStatus("Không tải được thư viện chơi trực tuyến. Hãy kiểm tra mạng rồi tải lại trang.");
+    refreshStartOverlay();
+    return;
+  }
+
+  const joinCode = isHost ? null : normalizeRoomCode(elJoinCodeInput.value);
+  const hostCode = isHost ? generateRoomCode() : null;
+  setOnlineStatus(isHost ? "Đang tạo phòng..." : "Đang kết nối...");
+
+  const p = isHost ? new Peer(ROOM_PREFIX + hostCode) : new Peer();
+  peer = p;
   refreshStartOverlay();
 
-  peer.on("open", (id) => {
+  p.on("open", () => {
+    if (p !== peer) return;
     if (isHost) {
-      elOnlineStatus.innerHTML = `Phòng đã tạo! Mã phòng: <strong>${id}</strong> — Đang chờ bạn bè vào...`;
+      currentRoomCode = hostCode;
       elBtnCopyInvite.disabled = false;
-    } else {
-      const targetId = elJoinCodeInput.value.trim();
-      if (targetId) connectToHost(targetId);
+      setRoomStatus(hostCode, "đang chờ bạn bè vào... (gửi mã này hoặc link mời cho họ)");
+      chatSystem(`Phòng ${hostCode} đã sẵn sàng.`);
+    } else if (joinCode) {
+      connectToHost(joinCode);
     }
   });
 
-  peer.on("connection", (connection) => {
-    if (!isHost) return;
-    conn = connection;
-    setupConnectionHandlers();
+  p.on("connection", (c) => {
+    if (p !== peer || !isHost) { try { c.close(); } catch (_) {} return; }
+    if (conn && conn.open) {
+      // Phòng chỉ có 2 người: báo "phòng đầy" cho người thứ 3 rồi đóng
+      c.on("open", () => {
+        try { c.send({ type: "room_full" }); } catch (_) {}
+        setTimeout(() => { try { c.close(); } catch (_) {} }, 400);
+      });
+      return;
+    }
+    conn = c;
+    setupConnectionHandlers(c);
   });
 
-  peer.on("error", (err) => {
+  p.on("error", (err) => {
+    if (p !== peer) return;
+    if (isHost && err && err.type === "unavailable-id" && attempt < 5) {
+      initPeer(attempt + 1); // trùng mã (rất hiếm) → tự bốc mã khác
+      return;
+    }
+    if (!isHost && conn && !conn.open) conn = null;
     refreshStartOverlay();
-    elOnlineStatus.textContent = "Lỗi kết nối: " + (err.type || err.message);
+    setOnlineStatus(describePeerError(err));
   });
 }
 
-function connectToHost(hostId) {
+function connectToHost(code) {
   if (!peer) return;
-  elOnlineStatus.textContent = `Đang kết nối tới phòng ${hostId}...`;
-  conn = peer.connect(hostId, { reliable: true });
-  setupConnectionHandlers();
+  currentRoomCode = code;
+  setOnlineStatus(`Đang vào phòng ${code}...`);
+  const c = peer.connect(ROOM_PREFIX + code, { reliable: true });
+  conn = c;
+  setupConnectionHandlers(c);
+  setTimeout(() => {
+    if (conn === c && !c.open) {
+      setOnlineStatus("Kết nối quá lâu. Có thể mạng chặn kết nối trực tiếp giữa 2 máy — hãy thử lại hoặc đổi mạng.");
+    }
+  }, 12000);
 }
 
-function setupConnectionHandlers() {
-  conn.on("open", () => {
+function setupConnectionHandlers(c) {
+  c.on("open", () => {
+    if (c !== conn) return;
     onlineConnected = true;
-    elOnlineStatus.textContent = isHost
-      ? "Đã kết nối với đối thủ! Hãy bấm \"Bắt đầu chơi\" khi sẵn sàng (Bạn đi trước)."
-      : "Đã vào phòng thành công! Đang đồng bộ ván đấu...";
+    sendHello();
+    chatClear();
+    chatSystem(isHost ? "Đối thủ đã vào phòng." : "Bạn đã vào phòng.");
     if (isHost) {
+      setRoomStatus(currentRoomCode, 'đối thủ đã vào phòng! Bấm "Bắt đầu chơi" khi sẵn sàng (bạn đi trước).');
       // Chuẩn bị ván mới nhưng chờ chủ phòng bấm "Bắt đầu chơi".
       setupRound(pickRandomStartWord(), true, false);
+    } else {
+      setRoomStatus(currentRoomCode, "đã vào phòng! Đang chờ chủ phòng bắt đầu...");
     }
     renderGame();
     focusPlayerInput();
   });
 
-  conn.on("data", (data) => {
-    if (!data || typeof data !== "object") return;
-    if (data.type === "start_game") {
-      if (typeof data.turnDuration === "number") {
-        state.turnDuration = data.turnDuration;
-        elTimerSel.value = String(data.turnDuration);
-      }
-      setupRound(data.startWord, true);
-      showToast("Chủ phòng đã bắt đầu ván mới!");
-    } else if (data.type === "move") {
-      const remoteActor = isHost ? "p2" : "p1";
-      submitWord(data.word, remoteActor, true);
-    } else if (data.type === "timeout") {
-      endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
-    } else if (data.type === "request_restart") {
-      if (isHost) {
-        showToast("Đối thủ yêu cầu chơi lại. Đang tạo ván mới...");
-        startNewGame(null, true);
-      }
+  c.on("data", (data) => {
+    if (c !== conn || !data || typeof data !== "object") return;
+    const remoteActor = isHost ? "p2" : "p1";
+
+    switch (data.type) {
+      case "hello":
+        handleHello(data);
+        break;
+      case "chat":
+        handleIncomingChat(data);
+        break;
+      case "room_full":
+        setOnlineStatus("Phòng này đã đủ 2 người chơi.");
+        showToast("Phòng đã đầy!");
+        teardownOnline();
+        refreshStartOverlay();
+        renderGame();
+        break;
+      case "start_game":
+        if (isHost) return; // chỉ chủ phòng mới được phát lệnh bắt đầu
+        if ([0, 15, 30, 60].includes(data.turnDuration)) {
+          state.turnDuration = data.turnDuration;
+          elTimerSel.value = String(data.turnDuration);
+        }
+        if (Number.isInteger(data.round) && data.round > 0) state.roundNumber = data.round;
+        setupRound(cleanText(data.startWord, 40), true);
+        showToast("Chủ phòng đã bắt đầu ván mới!");
+        break;
+      case "move":
+        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
+        submitWord(cleanText(data.word, 40), remoteActor, true, Number(data.gained));
+        break;
+      case "timeout":
+        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
+        endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
+        break;
+      case "request_restart":
+        if (isHost) {
+          showToast("Đối thủ yêu cầu chơi lại. Đang tạo ván mới...");
+          startNewGame(null, true);
+        }
+        break;
     }
   });
 
-  conn.on("close", () => {
+  c.on("close", () => {
+    if (c !== conn) return;
+    const name = (onlineOpponent && onlineOpponent.name) || "Đối thủ";
     onlineConnected = false;
-    elOnlineStatus.textContent = "Đối thủ đã ngắt kết nối.";
+    onlineOpponent = null;
+    stopTimer();
+    if (!state.gameOver) state.started = false;
+    chatSystem(`${name} đã rời phòng.`);
+    if (isHost) {
+      setRoomStatus(currentRoomCode, "đối thủ đã rời phòng. Phòng vẫn mở, bạn bè có thể vào lại bằng mã này.");
+    } else {
+      setOnlineStatus("Chủ phòng đã rời phòng. Hãy nhập mã phòng khác để vào chơi.");
+    }
     renderGame();
+  });
+
+  c.on("error", () => {
+    if (c !== conn) return;
+    showToast("Có lỗi trên đường truyền với đối thủ.");
   });
 }
 
@@ -2373,6 +2760,116 @@ function sendOnline(payload) {
   if (conn && conn.open) {
     conn.send(payload);
   }
+}
+
+function sendHello() {
+  sendOnline({
+    type: "hello",
+    name: cleanText(playerProfile.p1Name || "Người chơi", 20),
+    avatar: cleanText(playerProfile.p1Avatar || "🦊", 8),
+    rank: cleanText(getRankInfo(stats.xp).label, 40)
+  });
+}
+
+function handleHello(d) {
+  const first = !onlineOpponent;
+  onlineOpponent = {
+    name: cleanText(d.name, 20) || "Đối thủ",
+    avatar: cleanText(d.avatar, 8) || "🌐",
+    rank: cleanText(d.rank, 40) || "Online P2P"
+  };
+  if (first) chatSystem(`Bạn đang chơi với ${onlineOpponent.name}.`);
+  renderGame();
+}
+
+// ---------- CHAT ----------
+function chatClear() {
+  elChatLog.textContent = "";
+  const empty = document.createElement("div");
+  empty.className = "chat-empty";
+  empty.textContent = "Chưa có tin nhắn nào. Hãy chào đối thủ nhé 👋";
+  elChatLog.appendChild(empty);
+  chatUnread = 0;
+  updateChatUnreadBadge();
+}
+
+function chatSystem(text) {
+  appendChat({ kind: "sys", text });
+}
+
+function appendChat({ kind, name, text }) {
+  const empty = elChatLog.querySelector(".chat-empty");
+  if (empty) empty.remove();
+
+  const box = document.createElement("div");
+  if (kind === "sys") {
+    box.className = "chat-sys";
+    box.textContent = text;
+  } else {
+    box.className = "chat-msg" + (kind === "me" ? " me" : "");
+    const meta = document.createElement("span");
+    meta.className = "chat-meta";
+    const time = new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+    meta.textContent = `${name} • ${time}`;
+    const body = document.createElement("span");
+    body.textContent = text; // textContent: không bao giờ chèn HTML từ đối thủ
+    box.append(meta, body);
+  }
+
+  const nearBottom = elChatLog.scrollHeight - elChatLog.scrollTop - elChatLog.clientHeight < 60;
+  elChatLog.appendChild(box);
+  while (elChatLog.children.length > 100) elChatLog.removeChild(elChatLog.firstChild);
+  if (kind === "me" || nearBottom) elChatLog.scrollTop = elChatLog.scrollHeight;
+}
+
+function sendChat(raw) {
+  const text = cleanText(raw, 200);
+  if (!text) return false;
+  if (!onlineConnected) {
+    showToast("Chưa có đối thủ trong phòng để trò chuyện.");
+    return false;
+  }
+  const now = Date.now();
+  if (now - lastChatSentAt < 400) return false; // chống bấm/spam quá nhanh
+  lastChatSentAt = now;
+  sendOnline({ type: "chat", text });
+  appendChat({ kind: "me", name: "Bạn", text });
+  return true;
+}
+
+function handleIncomingChat(d) {
+  const text = cleanText(d.text, 200);
+  if (!text) return;
+  const name = (onlineOpponent && onlineOpponent.name) || "Đối thủ";
+  appendChat({ kind: "them", name, text });
+  if (elChatBox.classList.contains("collapsed")) {
+    chatUnread += 1;
+    updateChatUnreadBadge();
+    showToast(`💬 ${name}: ${Array.from(text).slice(0, 40).join("")}`);
+  }
+}
+
+function updateChatUnreadBadge() {
+  elChatUnread.hidden = chatUnread <= 0;
+  elChatUnread.textContent = chatUnread > 99 ? "99+" : String(chatUnread);
+}
+
+function setChatCollapsed(collapsed) {
+  elChatBox.classList.toggle("collapsed", collapsed);
+  elChatToggle.setAttribute("aria-expanded", String(!collapsed));
+  if (!collapsed) {
+    chatUnread = 0;
+    updateChatUnreadBadge();
+    elChatLog.scrollTop = elChatLog.scrollHeight;
+  }
+}
+
+function updateChatUI() {
+  const enabled = onlineConnected;
+  elChatInput.disabled = !enabled;
+  elBtnChatSend.disabled = !enabled;
+  elChatChips.forEach((b) => { b.disabled = !enabled; });
+  elChatInput.placeholder = enabled ? "Nhắn tin cho đối thủ..." : "Chat sẽ mở khi đối thủ vào phòng";
 }
 
 function openModal(id) {
@@ -2434,6 +2931,7 @@ function saveProfileFromModal() {
   playerProfile.p1Avatar = p1Avatar;
   playerProfile.p2Name = p2Name;
   saveProfile(playerProfile);
+  if (state.mode === "online" && onlineConnected) sendHello();
   renderGame();
   closeModal("profileModal");
   showToast("Đã lưu hồ sơ người chơi!");
@@ -2476,7 +2974,7 @@ function renderDictModal() {
   customWords.slice(0, 60).forEach((w, idx) => {
     const tag = document.createElement("span");
     tag.className = "dict-tag";
-    tag.innerHTML = `<span>${w}</span> <button type="button" style="border:none;background:none;padding:0 2px;color:var(--accent);font-weight:800;" title="Xoá từ này">×</button>`;
+    tag.innerHTML = `<span>${escapeHtml(w)}</span> <button type="button" style="border:none;background:none;padding:0 2px;color:var(--accent);font-weight:800;" title="Xoá từ này">×</button>`;
     tag.querySelector("button").onclick = () => {
       customWords.splice(idx, 1);
       saveCustomDict(customWords);
@@ -2670,11 +3168,8 @@ elMode.addEventListener("change", () => {
     elOnlineStatus.textContent = "Chọn 'Tạo phòng mới' hoặc nhập mã phòng của bạn bè.";
     renderGame();
   } else {
-    if (peer) {
-      peer.destroy();
-      peer = null;
-      onlineConnected = false;
-    }
+    teardownOnline();
+    isHost = false;
     setupRound(pickRandomStartWord(), true, false); // đổi chế độ: chuẩn bị nhưng chưa chạy
   }
 });
@@ -2686,6 +3181,11 @@ elDiff.addEventListener("change", () => {
 });
 
 elTimerSel.addEventListener("change", () => {
+  if (state.mode === "online" && !isHost) {
+    elTimerSel.value = String(state.turnDuration);
+    showToast("Chỉ chủ phòng mới được đổi thời gian mỗi lượt.");
+    return;
+  }
   state.turnDuration = parseInt(elTimerSel.value, 10);
   if (state.mode === "online" && isHost && onlineConnected && state.started) {
     startNewGame(null, true);
@@ -2694,30 +3194,54 @@ elTimerSel.addEventListener("change", () => {
   }
 });
 
+function joinRoomFromInput() {
+  const code = normalizeRoomCode(elJoinCodeInput.value);
+  if (!code) {
+    showToast("Vui lòng nhập mã phòng!");
+    return;
+  }
+  elJoinCodeInput.value = code;
+  isHost = false;
+  initPeer();
+}
+
 elBtnCreateRoom.onclick = () => {
   isHost = true;
   initPeer();
 };
 
-elBtnJoinRoom.onclick = () => {
-  const code = elJoinCodeInput.value.trim();
-  if (!code) {
-    showToast("Vui lòng nhập mã phòng!");
-    return;
+elBtnJoinRoom.onclick = joinRoomFromInput;
+
+elJoinCodeInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) {
+    e.preventDefault();
+    joinRoomFromInput();
   }
-  isHost = false;
-  initPeer();
-};
+});
 
 elBtnCopyInvite.onclick = () => {
-  if (!peer || !peer.id) return;
-  const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(peer.id)}`;
-  navigator.clipboard?.writeText(url).then(() => {
-    showToast("Đã sao chép link mời bạn bè!");
-  }).catch(() => {
-    showToast("Mã phòng của bạn: " + peer.id);
-  });
+  if (!currentRoomCode) return;
+  const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentRoomCode)}`;
+  copyToClipboard(url, "Đã sao chép link mời bạn bè!", "Mã phòng của bạn: " + currentRoomCode);
 };
+
+// ----- Chat -----
+elChatToggle.onclick = () => setChatCollapsed(!elChatBox.classList.contains("collapsed"));
+elBtnChatSend.onclick = () => {
+  if (sendChat(elChatInput.value)) elChatInput.value = "";
+  elChatInput.focus();
+};
+elChatInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) { // isComposing: tránh gửi nhầm khi đang gõ Telex/VNI
+    e.preventDefault();
+    if (sendChat(elChatInput.value)) elChatInput.value = "";
+  }
+});
+elChatChips.forEach((chip) => {
+  chip.onclick = () => sendChat(chip.dataset.text);
+});
+chatClear();
+setChatCollapsed(window.matchMedia("(max-width: 720px)").matches); // điện thoại: mặc định thu gọn cho đỡ chiếm chỗ
 
 rebuildDictionary();
 const savedExternalMeta = localStorage.getItem(STORAGE_EXTERNAL_META_KEY);
@@ -2728,7 +3252,7 @@ if (externalWords.length > 0 && savedExternalMeta) {
 }
 
 const urlParams = new URLSearchParams(window.location.search);
-const roomParam = urlParams.get("room");
+const roomParam = normalizeRoomCode(urlParams.get("room") || "");
 if (roomParam) {
   elMode.value = "online";
   state.mode = "online";
