@@ -539,7 +539,10 @@ select:disabled {
   user-select: all;
 }
 
-.online-row input#joinCodeInput {
+.online-row + .online-row { margin-top: 8px; }
+
+.online-row input#joinCodeInput,
+.online-row input#roomNameInput {
   text-transform: uppercase;
   letter-spacing: 0.1em;
   font-weight: 700;
@@ -1068,9 +1071,14 @@ if ('serviceWorker' in navigator) {
   <div id="onlinePanel" class="panel" style="display:none;">
     <div class="online-status" id="onlineStatus">Chưa kết nối phòng trực tuyến.</div>
     <div class="online-row">
+      <input id="roomNameInput" type="text" placeholder="Tên phòng (bỏ trống = tự đặt mã ngắn)" maxlength="30" autocomplete="off" spellcheck="false">
+      <input id="roomPassInput" type="password" placeholder="Mật khẩu phòng (tuỳ chọn)" maxlength="30" autocomplete="new-password">
       <button id="btnCreateRoom" class="primary">Tạo phòng mới</button>
       <button id="btnCopyInvite" disabled>📋 Sao chép link mời</button>
-      <input id="joinCodeInput" type="text" placeholder="Nhập mã phòng (VD: K7M2P)" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false">
+    </div>
+    <div class="online-row">
+      <input id="joinCodeInput" type="text" placeholder="Nhập tên phòng để vào" maxlength="40" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <input id="joinPassInput" type="password" placeholder="Mật khẩu (nếu phòng có)" maxlength="30" autocomplete="off">
       <button id="btnJoinRoom">Vào phòng</button>
     </div>
 
@@ -1745,6 +1753,8 @@ let conn = null;
 let isHost = false;
 let onlineConnected = false;
 let onlineOpponent = null;
+let roomPassword = "";   // mật khẩu phòng do chủ phòng đặt (rỗng = không có)
+let joinPassword = "";   // mật khẩu khách nhập khi vào phòng
 let currentRoomCode = null;
 let lastChatSentAt = 0;
 let chatUnread = 0;
@@ -1779,6 +1789,9 @@ const elJoinCodeInput = document.getElementById("joinCodeInput");
 const elBtnJoinRoom = document.getElementById("btnJoinRoom");
 const elPauseOverlay = document.getElementById("pauseOverlay");
 const elBtnPauseResume = document.getElementById("btnPauseResume");
+const elRoomNameInput = document.getElementById("roomNameInput");
+const elRoomPassInput = document.getElementById("roomPassInput");
+const elJoinPassInput = document.getElementById("joinPassInput");
 const elChatBox = document.getElementById("chatBox");
 const elChatToggle = document.getElementById("chatToggle");
 const elChatUnread = document.getElementById("chatUnread");
@@ -2515,7 +2528,9 @@ function endGame(playerWon, reasonText) {
 // ===================== ONLINE: PHÒNG + CHAT =====================
 const ROOM_PREFIX = "noitu-vn-";                          // tiền tố riêng để không đụng ID của app khác trên server PeerJS
 const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // bỏ 0/O/1/I cho dễ đọc, dễ đánh máy
-const ROOM_CODE_LEN = 5;                                  // ~33 triệu tổ hợp
+const ROOM_CODE_LEN = 5;
+const ROOM_NAME_MIN = 3;
+const ROOM_NAME_MAX = 20;                                  // ~33 triệu tổ hợp
 
 function escapeHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, (ch) => (
@@ -2538,16 +2553,21 @@ function generateRoomCode() {
   return Array.from(buf, (n) => ROOM_ALPHABET[n % ROOM_ALPHABET.length]).join("");
 }
 
-// Chấp nhận: "k7m2p", "K7M 2P", cả link mời "...?room=K7M2P"
+// Chuẩn hoá tên phòng: bỏ dấu, viết hoa, khoảng trắng -> gạch ngang, chỉ giữ chữ/số/gạch ngang.
+// Nhờ vậy "Lớp 10A", "lop 10a", "LOP-10A" đều ra cùng một phòng. Cũng nhận cả link mời "...?room=XXX".
 function normalizeRoomCode(raw) {
   let text = String(raw || "");
   const m = text.match(/[?&]room=([^&#\s]+)/i);
   if (m) {
     try { text = decodeURIComponent(m[1]); } catch (_) { text = m[1]; }
   }
-  text = text.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  if (text.startsWith("NOITUVN") && text.length > 7) text = text.slice(7);
-  return text.slice(0, 12);
+  const clean = (t) => t.replace(/-{2,}/g, "-").replace(/^-+|-+$/g, "");
+  text = clean(
+    text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d")
+      .toUpperCase().replace(/[\s_]+/g, "-").replace(/[^A-Z0-9-]/g, "")
+  );
+  if (text.startsWith("NOITU-VN-") && text.length > 9) text = text.slice(9);
+  return clean(text.slice(0, ROOM_NAME_MAX));
 }
 
 function onlineNameOf(side) {
@@ -2564,13 +2584,14 @@ function setOnlineStatus(text) {
 
 function setRoomStatus(code, suffix) {
   elOnlineStatus.textContent = "";
-  elOnlineStatus.append("Mã phòng: ");
+  elOnlineStatus.append("Tên phòng: ");
   const chip = document.createElement("span");
   chip.className = "room-code";
   chip.textContent = code;
-  chip.title = "Bấm để sao chép mã phòng";
-  chip.onclick = () => copyToClipboard(code, `Đã sao chép mã phòng ${code}!`, `Mã phòng của bạn: ${code}`);
-  elOnlineStatus.append(chip, " — " + suffix);
+  chip.title = "Bấm để sao chép tên phòng";
+  chip.onclick = () => copyToClipboard(code, `Đã sao chép tên phòng ${code}!`, `Tên phòng của bạn: ${code}`);
+  const locked = isHost ? roomPassword : joinPassword;
+  elOnlineStatus.append(chip, (locked ? " 🔒" : "") + " — " + suffix);
 }
 
 function copyToClipboard(text, okMsg, failMsg) {
@@ -2613,6 +2634,14 @@ function teardownOnline() {
 }
 
 function initPeer(attempt = 0) {
+  // Kiểm tra tên phòng tự đặt TRƯỚC khi huỷ kết nối hiện tại
+  const wantName = isHost ? normalizeRoomCode(elRoomNameInput.value) : "";
+  if (isHost && elRoomNameInput.value.trim() && wantName.length < ROOM_NAME_MIN) {
+    showToast(`Tên phòng cần ít nhất ${ROOM_NAME_MIN} ký tự (chữ, số hoặc dấu gạch ngang).`);
+    return;
+  }
+  roomPassword = isHost ? cleanText(elRoomPassInput.value, 30) : "";
+  joinPassword = isHost ? "" : cleanText(elJoinPassInput.value, 30);
   teardownOnline();
   stopTimer();
   if (state.started && !state.gameOver) state.started = false;
@@ -2625,7 +2654,7 @@ function initPeer(attempt = 0) {
   }
 
   const joinCode = isHost ? null : normalizeRoomCode(elJoinCodeInput.value);
-  const hostCode = isHost ? generateRoomCode() : null;
+  const hostCode = isHost ? (wantName || generateRoomCode()) : null;
   setOnlineStatus(isHost ? "Đang tạo phòng..." : "Đang kết nối...");
 
   const p = isHost ? new Peer(ROOM_PREFIX + hostCode) : new Peer();
@@ -2637,7 +2666,9 @@ function initPeer(attempt = 0) {
     if (isHost) {
       currentRoomCode = hostCode;
       elBtnCopyInvite.disabled = false;
-      setRoomStatus(hostCode, "đang chờ bạn bè vào... (gửi mã này hoặc link mời cho họ)");
+      setRoomStatus(hostCode, roomPassword
+        ? "đang chờ bạn bè vào... (gửi tên phòng + mật khẩu cho họ)"
+        : "đang chờ bạn bè vào... (gửi tên phòng hoặc link mời cho họ)");
       chatSystem(`Phòng ${hostCode} đã sẵn sàng.`);
     } else if (joinCode) {
       connectToHost(joinCode);
@@ -2646,7 +2677,7 @@ function initPeer(attempt = 0) {
 
   p.on("connection", (c) => {
     if (p !== peer || !isHost) { try { c.close(); } catch (_) {} return; }
-    if (conn && conn.open) {
+    if (conn && conn.open && conn.__authed) {
       // Phòng chỉ có 2 người: báo "phòng đầy" cho người thứ 3 rồi đóng
       c.on("open", () => {
         try { c.send({ type: "room_full" }); } catch (_) {}
@@ -2654,15 +2685,29 @@ function initPeer(attempt = 0) {
       });
       return;
     }
+    if (conn && !conn.__authed) {
+      // người trước chưa nhập đúng mật khẩu: nhường chỗ, tránh bị chiếm giữ phòng
+      const stale = conn;
+      conn = null;
+      try { stale.close(); } catch (_) {}
+    }
     conn = c;
     setupConnectionHandlers(c);
   });
 
   p.on("error", (err) => {
     if (p !== peer) return;
-    if (isHost && err && err.type === "unavailable-id" && attempt < 5) {
-      initPeer(attempt + 1); // trùng mã (rất hiếm) → tự bốc mã khác
-      return;
+    if (isHost && err && err.type === "unavailable-id") {
+      if (!wantName && attempt < 5) {
+        initPeer(attempt + 1); // mã ngẫu nhiên trùng (rất hiếm) → tự bốc mã khác
+        return;
+      }
+      if (wantName) {
+        teardownOnline();
+        refreshStartOverlay();
+        setOnlineStatus(`Tên phòng "${wantName}" đã có người dùng. Hãy chọn tên khác.`);
+        return;
+      }
     }
     if (!isHost && conn && !conn.open) conn = null;
     refreshStartOverlay();
@@ -2685,10 +2730,11 @@ function connectToHost(code) {
 }
 
 function setupConnectionHandlers(c) {
-  c.on("open", () => {
-    if (c !== conn) return;
+  // Vào phòng thành công (đã qua bước kiểm tra mật khẩu nếu có)
+  const enterRoom = () => {
+    c.__authed = true;
     onlineConnected = true;
-    sendHello();
+    if (!isHost) sendHello();
     chatClear();
     chatSystem(isHost ? "Đối thủ đã vào phòng." : "Bạn đã vào phòng.");
     if (isHost) {
@@ -2700,11 +2746,58 @@ function setupConnectionHandlers(c) {
     }
     renderGame();
     focusPlayerInput();
+  };
+
+  c.on("open", () => {
+    if (c !== conn) return;
+    if (isHost) {
+      if (!roomPassword) { enterRoom(); return; }
+      setOnlineStatus("Có người đang nhập mật khẩu để vào phòng...");
+      setTimeout(() => { // không nhập kịp thì đóng, nhường chỗ cho người khác
+        if (conn === c && !c.__authed) { try { c.close(); } catch (_) {} }
+      }, 10000);
+    } else {
+      setOnlineStatus("Đã kết nối, đang xác thực vào phòng...");
+      sendOnline({ type: "join", password: joinPassword });
+    }
   });
 
   c.on("data", (data) => {
     if (c !== conn || !data || typeof data !== "object") return;
     const remoteActor = isHost ? "p2" : "p1";
+
+    // Chưa vào phòng: chỉ xử lý các thông điệp xác thực, bỏ qua mọi thứ khác
+    if (!c.__authed) {
+      if (isHost && data.type === "join") {
+        if (!roomPassword || data.password === roomPassword) {
+          sendOnline({ type: "join_ok" });
+          enterRoom();
+          sendHello();
+        } else {
+          sendOnline({ type: "bad_password", given: Boolean(data.password) });
+          setTimeout(() => { if (!c.__authed) { try { c.close(); } catch (_) {} } }, 400);
+        }
+      } else if (!isHost && data.type === "join_ok") {
+        enterRoom();
+      } else if (!isHost && data.type === "bad_password") {
+        const msg = joinPassword
+          ? "Sai mật khẩu phòng. Hãy kiểm tra lại rồi bấm Vào phòng."
+          : "Phòng này có mật khẩu. Hãy nhập mật khẩu rồi bấm Vào phòng.";
+        teardownOnline();
+        refreshStartOverlay();
+        renderGame();
+        setOnlineStatus(msg);
+        showToast(msg);
+        elJoinPassInput.focus();
+      } else if (!isHost && data.type === "room_full") {
+        setOnlineStatus("Phòng này đã đủ 2 người chơi.");
+        showToast("Phòng đã đầy!");
+        teardownOnline();
+        refreshStartOverlay();
+        renderGame();
+      }
+      return;
+    }
 
     switch (data.type) {
       case "hello":
@@ -2713,12 +2806,9 @@ function setupConnectionHandlers(c) {
       case "chat":
         handleIncomingChat(data);
         break;
-      case "room_full":
-        setOnlineStatus("Phòng này đã đủ 2 người chơi.");
-        showToast("Phòng đã đầy!");
-        teardownOnline();
-        refreshStartOverlay();
-        renderGame();
+      case "join":
+        // Phòng không mật khẩu: máy chủ phòng đã cho vào ngay lúc kết nối, chỉ cần xác nhận lại cho khách
+        if (isHost) { sendOnline({ type: "join_ok" }); sendHello(); }
         break;
       case "start_game":
         if (isHost) return; // chỉ chủ phòng mới được phát lệnh bắt đầu
@@ -2749,6 +2839,17 @@ function setupConnectionHandlers(c) {
 
   c.on("close", () => {
     if (c !== conn) return;
+    if (!c.__authed) {
+      conn = null;
+      if (isHost) {
+        setRoomStatus(currentRoomCode, roomPassword
+          ? "đang chờ bạn bè vào... (gửi tên phòng + mật khẩu cho họ)"
+          : "đang chờ bạn bè vào... (gửi tên phòng hoặc link mời cho họ)");
+      } else {
+        setOnlineStatus("Không vào được phòng (kết nối bị đóng). Hãy thử lại.");
+      }
+      return;
+    }
     const name = (onlineOpponent && onlineOpponent.name) || "Đối thủ";
     onlineConnected = false;
     onlineOpponent = null;
@@ -3235,8 +3336,19 @@ elJoinCodeInput.addEventListener("keydown", (e) => {
 elBtnCopyInvite.onclick = () => {
   if (!currentRoomCode) return;
   const url = `${window.location.origin}${window.location.pathname}?room=${encodeURIComponent(currentRoomCode)}`;
-  copyToClipboard(url, "Đã sao chép link mời bạn bè!", "Mã phòng của bạn: " + currentRoomCode);
+  copyToClipboard(
+    url,
+    roomPassword ? "Đã sao chép link mời (link KHÔNG kèm mật khẩu, hãy gửi mật khẩu riêng)!" : "Đã sao chép link mời bạn bè!",
+    "Tên phòng của bạn: " + currentRoomCode
+  );
 };
+
+[elRoomNameInput, elRoomPassInput].forEach((inp) => inp.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); elBtnCreateRoom.click(); }
+}));
+elJoinPassInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); joinRoomFromInput(); }
+});
 
 // ----- Chat -----
 elChatToggle.onclick = () => setChatCollapsed(!elChatBox.classList.contains("collapsed"));
