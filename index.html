@@ -3,8 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Nối Từ Tiếng Việt &amp; Nối Từ Online</title>
+<title>Nối Từ &amp; Nối Từ Online</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="var f=document.createElement('script');f.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(f);"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root {
   --bg: #f6f4ef;
@@ -1007,6 +1008,25 @@ select:disabled {
   background: var(--ok);
   transition: width 0.3s ease;
 }
+
+.turn-actions {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.turn-actions button {
+  flex: 1 1 150px;
+}
+button.concede-btn {
+  background: #fff0f0;
+  border-color: #e6b4b4;
+  color: #a52828;
+}
+button.concede-btn:hover:not(:disabled) {
+  background: #ffe1e1;
+}
+
 </style>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#b8332a">
@@ -1023,10 +1043,11 @@ if ('serviceWorker' in navigator) {
 <div class="app">
   <header>
     <div class="brand">
-      <h1>🔤 Nối Từ Tiếng Việt <span class="badge-adv">Big Dict</span></h1>
+      <h1>🔤 Nối Từ <span class="badge-adv">Big Dict</span></h1>
       <p>Chỉ cần gõ thêm 1 tiếng tiếp theo • Nhấn Enter để nối • Esc để Tạm dừng</p>
     </div>
     <div class="header-actions">
+      <button id="btnCloudAccount" title="Đăng nhập để đồng bộ dữ liệu">☁️ Tài khoản</button>
       <button id="btnSound" title="Bật/Tắt âm thanh">🔊 Âm thanh: Bật</button>
       <button id="btnDict">📚 Từ điển (<span id="headerDictCount">...</span>)</button>
       <button id="btnProfile">👤 Hồ sơ</button>
@@ -1214,6 +1235,7 @@ if ('serviceWorker' in navigator) {
       <button type="button" id="btnSkipTurn" class="warn-btn" disabled>⏭ Bỏ qua lượt</button>
       <button type="button" id="btnConcede" class="concede-btn" disabled>🏳️ Nhận thua</button>
     </div>
+
     <div class="feedback" id="feedback"></div>
     <div class="hints-box" id="hintsBox"></div>
 
@@ -1230,7 +1252,7 @@ if ('serviceWorker' in navigator) {
 <!-- Modal Luật chơi -->
 <div class="modal-backdrop" id="rulesModal">
   <div class="modal">
-    <h2>📖 Luật chơi Nối Từ Tiếng Việt</h2>
+    <h2>📖 Luật chơi Nối Từ</h2>
     <p>1. Mỗi từ ghép trong chuỗi gồm <strong>2 tiếng</strong> có nghĩa trong tiếng Việt.</p>
     <p>2. Tiếng đầu của từ mới phải <strong>trùng khớp</strong> (bao gồm cả dấu thanh) với tiếng cuối của từ trước đó. Ví dụ: <em>mùa <strong>thu</strong></em> → <em><strong>thu</strong> đông</em> → <em><strong>đông</strong> lạnh</em>.</p>
     <p>3. <strong>Hệ thống điểm &amp; Combo:</strong> Trả lời nhanh trong 5 giây đầu giúp tăng chuỗi Combo (tối đa x5) để nhân điểm số.</p>
@@ -1245,7 +1267,7 @@ if ('serviceWorker' in navigator) {
 <!-- Modal Quản lý Từ điển -->
 <div class="modal-backdrop" id="dictModal">
   <div class="modal">
-    <h2>📚 Kho từ điển Tiếng Việt (<span id="dictTotalAll">0</span> từ)</h2>
+    <h2>📚 Kho từ điển (<span id="dictTotalAll">0</span> từ)</h2>
     <div class="dict-sync-bar">
       <span id="dictSyncStatus">Trạng thái: Sẵn sàng</span>
       <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1337,6 +1359,43 @@ if ('serviceWorker' in navigator) {
   </div>
 </div>
 
+<!-- Modal tài khoản và đồng bộ Supabase -->
+<div class="modal-backdrop" id="cloudAuthModal">
+  <div class="modal">
+    <h2>☁️ Tài khoản &amp; đồng bộ</h2>
+    <p id="cloudAuthStatus" style="color:var(--muted);font-size:.9rem;">Đăng nhập để đồng bộ hồ sơ, thành tích và từ tự thêm giữa các thiết bị.</p>
+    <div id="cloudSignedOut">
+      <div class="form-field">
+        <label for="cloudName">Tên hiển thị (khi đăng ký):</label>
+        <input id="cloudName" type="text" maxlength="24" placeholder="Tên của bạn">
+      </div>
+      <div class="form-field">
+        <label for="cloudEmail">Email:</label>
+        <input id="cloudEmail" type="email" autocomplete="email" placeholder="ban@example.com">
+      </div>
+      <div class="form-field">
+        <label for="cloudPassword">Mật khẩu (ít nhất 6 ký tự):</label>
+        <input id="cloudPassword" type="password" autocomplete="current-password" minlength="6" placeholder="Mật khẩu">
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCloudLogin" class="primary">Đăng nhập</button>
+        <button type="button" id="btnCloudRegister">Tạo tài khoản</button>
+        <button type="button" data-close="cloudAuthModal">Đóng</button>
+      </div>
+    </div>
+    <div id="cloudSignedIn" style="display:none;">
+      <p>Đã đăng nhập: <strong id="cloudUserEmail"></strong></p>
+      <p id="cloudSyncStatus" style="color:var(--ok);font-size:.9rem;">Dữ liệu đã đồng bộ.</p>
+      <div class="modal-actions">
+        <button type="button" id="btnCloudSyncNow" class="primary">Đồng bộ ngay</button>
+        <button type="button" id="btnCloudLogout">Đăng xuất</button>
+        <button type="button" data-close="cloudAuthModal">Đóng</button>
+      </div>
+    </div>
+    <p style="font-size:.78rem;color:var(--muted);margin-top:12px;">Dữ liệu chơi hiện tại trên thiết bị sẽ được chuyển lên Cloud ở lần đăng nhập đầu tiên. Sau đó dữ liệu Cloud sẽ được dùng để đồng bộ giữa các thiết bị.</p>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1422,6 +1481,210 @@ const STORAGE_EXTERNAL_META_KEY = "noitu_external_meta_v1";
 const STORAGE_STATS_KEY = "noitu_stats_v2";
 const STORAGE_SOUND_KEY = "noitu_sound_v1";
 const STORAGE_PROFILE_KEY = "noitu_player_profile_v1";
+
+// === SUPABASE CLOUD SYNC ===
+// Điền Project URL và Publishable key lấy trong Supabase > Project Settings > API.
+// Chỉ dùng publishable key ở trình duyệt. TUYỆT ĐỐI KHÔNG dùng service_role/secret key.
+const SUPABASE_URL = "https://leunsqonlcdbvpvngupz.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_p2lHJMz2PT9ykHuNgfyttg_arnLT56f";
+let supabaseClient = null;
+let cloudUser = null;
+let cloudSaveTimer = null;
+let cloudIsLoading = false;
+let cloudReady = false;
+
+function initSupabaseClient() {
+  const configured = SUPABASE_URL.startsWith("https://") &&
+    !SUPABASE_URL.includes("DAN_PROJECT_URL") &&
+    SUPABASE_PUBLISHABLE_KEY && !SUPABASE_PUBLISHABLE_KEY.includes("DAN_PUBLISHABLE_KEY");
+  if (!configured || !window.supabase?.createClient) return false;
+  supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  cloudReady = true;
+  return true;
+}
+
+function setCloudStatus(message, isError = false) {
+  const status = document.getElementById("cloudAuthStatus");
+  const syncStatus = document.getElementById("cloudSyncStatus");
+  if (status) status.textContent = message;
+  if (syncStatus) {
+    syncStatus.textContent = message;
+    syncStatus.style.color = isError ? "var(--warn)" : "var(--ok)";
+  }
+}
+
+function updateCloudAccountUI() {
+  const signedOut = document.getElementById("cloudSignedOut");
+  const signedIn = document.getElementById("cloudSignedIn");
+  const email = document.getElementById("cloudUserEmail");
+  const btn = document.getElementById("btnCloudAccount");
+  if (signedOut) signedOut.style.display = cloudUser ? "none" : "block";
+  if (signedIn) signedIn.style.display = cloudUser ? "block" : "none";
+  if (email) email.textContent = cloudUser?.email || "";
+  if (btn) btn.textContent = cloudUser ? "☁️ Đã đăng nhập" : "☁️ Tài khoản";
+}
+
+function scheduleCloudSync() {
+  if (!cloudUser || cloudIsLoading || !supabaseClient) return;
+  clearTimeout(cloudSaveTimer);
+  cloudSaveTimer = setTimeout(() => syncLocalDataToCloud().catch(err => {
+    console.error("Supabase sync error:", err);
+    setCloudStatus("Lỗi đồng bộ: " + (err.message || "Không xác định"), true);
+  }), 900);
+}
+
+async function syncLocalDataToCloud() {
+  if (!supabaseClient || !cloudUser) return;
+  const userId = cloudUser.id;
+  setCloudStatus("Đang đồng bộ dữ liệu...");
+  const profileRow = {
+    user_id: userId,
+    display_name: playerProfile.p1Name || "Người chơi 1",
+    avatar: playerProfile.p1Avatar || "🦊",
+    updated_at: new Date().toISOString()
+  };
+  const statsRow = {
+    user_id: userId,
+    best_chain: stats.bestChain || 0,
+    best_score: stats.bestScore || 0,
+    games_played: stats.gamesPlayed || 0,
+    wins: stats.wins || 0,
+    losses: stats.losses || 0,
+    xp: stats.xp || 0,
+    updated_at: new Date().toISOString()
+  };
+  const [profileRes, statsRes] = await Promise.all([
+    supabaseClient.from("profiles").upsert(profileRow, { onConflict: "user_id" }),
+    supabaseClient.from("player_stats").upsert(statsRow, { onConflict: "user_id" })
+  ]);
+  if (profileRes.error) throw profileRes.error;
+  if (statsRes.error) throw statsRes.error;
+
+  const { error: deleteError } = await supabaseClient.from("custom_words").delete().eq("user_id", userId);
+  if (deleteError) throw deleteError;
+  if (customWords.length) {
+    const rows = [...new Set(customWords.map(normalizePhrase).filter(Boolean))].map(phrase => ({ user_id: userId, phrase }));
+    const { error } = await supabaseClient.from("custom_words").insert(rows);
+    if (error) throw error;
+  }
+  setCloudStatus("Đã đồng bộ dữ liệu lên Cloud.");
+}
+
+async function loadCloudDataAfterLogin() {
+  if (!supabaseClient || !cloudUser) return;
+  cloudIsLoading = true;
+  setCloudStatus("Đang tải dữ liệu Cloud...");
+  try {
+    const userId = cloudUser.id;
+    const [profileRes, statsRes, wordsRes] = await Promise.all([
+      supabaseClient.from("profiles").select("display_name, avatar").eq("user_id", userId).maybeSingle(),
+      supabaseClient.from("player_stats").select("best_chain, best_score, games_played, wins, losses, xp").eq("user_id", userId).maybeSingle(),
+      supabaseClient.from("custom_words").select("phrase").eq("user_id", userId).order("created_at", { ascending: false })
+    ]);
+    if (profileRes.error) throw profileRes.error;
+    if (statsRes.error) throw statsRes.error;
+    if (wordsRes.error) throw wordsRes.error;
+
+    // profiles là dấu mốc khởi tạo: nếu chưa có hồ sơ Cloud thì chuyển dữ liệu hiện có trên máy lên.
+    const firstCloudLogin = !profileRes.data;
+    if (firstCloudLogin) {
+      await syncLocalDataToCloud();
+    } else {
+      const p = profileRes.data;
+      playerProfile = { ...playerProfile, p1Name: p.display_name || "Người chơi 1", p1Avatar: p.avatar || "🦊" };
+      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(playerProfile));
+      if (statsRes.data) {
+        stats = {
+          bestChain: statsRes.data.best_chain || 0,
+          bestScore: statsRes.data.best_score || 0,
+          gamesPlayed: statsRes.data.games_played || 0,
+          wins: statsRes.data.wins || 0,
+          losses: statsRes.data.losses || 0,
+          xp: statsRes.data.xp || 0
+        };
+        localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(stats));
+      }
+      customWords = (wordsRes.data || []).map(row => normalizePhrase(row.phrase)).filter(Boolean);
+      localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(customWords));
+    }
+    rebuildDictionary();
+    renderGame();
+    updateCloudAccountUI();
+    setCloudStatus("Đã đồng bộ hồ sơ, thành tích và từ tự thêm.");
+  } catch (err) {
+    console.error("Supabase load error:", err);
+    setCloudStatus("Không tải được dữ liệu: " + (err.message || "Lỗi kết nối"), true);
+  } finally {
+    cloudIsLoading = false;
+  }
+}
+
+async function handleCloudLogin() {
+  if (!supabaseClient && !initSupabaseClient()) {
+    setCloudStatus("Chưa cấu hình Supabase. Hãy điền Project URL và Publishable key ở đầu mã nguồn.", true);
+    return;
+  }
+  const email = document.getElementById("cloudEmail").value.trim().toLowerCase();
+  const password = document.getElementById("cloudPassword").value;
+  if (!email || !password) { setCloudStatus("Vui lòng nhập email và mật khẩu.", true); return; }
+  setCloudStatus("Đang đăng nhập...");
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  if (error) { setCloudStatus("Đăng nhập thất bại: " + error.message, true); return; }
+  cloudUser = data.user;
+  await loadCloudDataAfterLogin();
+  updateCloudAccountUI();
+}
+
+async function handleCloudRegister() {
+  if (!supabaseClient && !initSupabaseClient()) {
+    setCloudStatus("Chưa cấu hình Supabase. Hãy điền Project URL và Publishable key ở đầu mã nguồn.", true);
+    return;
+  }
+  const name = document.getElementById("cloudName").value.trim() || "Người chơi";
+  const email = document.getElementById("cloudEmail").value.trim().toLowerCase();
+  const password = document.getElementById("cloudPassword").value;
+  if (!email || password.length < 6) { setCloudStatus("Nhập email hợp lệ và mật khẩu ít nhất 6 ký tự.", true); return; }
+  setCloudStatus("Đang tạo tài khoản...");
+  const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { data: { full_name: name } } });
+  if (error) { setCloudStatus("Đăng ký thất bại: " + error.message, true); return; }
+  if (data.session && data.user) {
+    cloudUser = data.user;
+    playerProfile.p1Name = name;
+    saveProfile(playerProfile);
+    await loadCloudDataAfterLogin();
+    updateCloudAccountUI();
+  } else {
+    setCloudStatus("Đã tạo tài khoản. Hãy xác nhận email rồi quay lại đăng nhập.");
+  }
+}
+
+async function initializeCloudSync() {
+  if (!initSupabaseClient()) {
+    setCloudStatus("Chưa cấu hình Supabase. Điền Project URL và Publishable key để bật đồng bộ.", true);
+    updateCloudAccountUI();
+    return;
+  }
+  const { data, error } = await supabaseClient.auth.getSession();
+  if (error) { setCloudStatus("Không kiểm tra được phiên đăng nhập: " + error.message, true); return; }
+  if (data.session?.user) {
+    cloudUser = data.session.user;
+    await loadCloudDataAfterLogin();
+  }
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    if (!session?.user) { cloudUser = null; updateCloudAccountUI(); }
+  });
+  updateCloudAccountUI();
+}
+
+async function handleCloudLogout() {
+  if (!supabaseClient) return;
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) { setCloudStatus("Đăng xuất thất bại: " + error.message, true); return; }
+  cloudUser = null;
+  updateCloudAccountUI();
+  setCloudStatus("Đã đăng xuất. Dữ liệu trên thiết bị vẫn được giữ nguyên.");
+}
+
 const AVATAR_LIST = ["🦊", "🐯", "🐼", "🦁", "🐸", "🦉", "🐉", "🦄", "🐧", "🐱", "🐶", "🐺", "🦅", "🦈", "🐙", "🤖", "👾", "🧙"];
 
 function getDefaultProfile() {
@@ -1444,9 +1707,8 @@ function loadProfile() {
 }
 
 function saveProfile(p) {
-  try {
-    localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(p));
-  } catch (e) {}
+  try { localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(p)); } catch (e) {}
+  scheduleCloudSync();
 }
 
 function getRankInfo(xp) {
@@ -1544,9 +1806,8 @@ function loadCustomDict() {
 }
 
 function saveCustomDict(list) {
-  try {
-    localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(list));
-  } catch (e) {}
+  try { localStorage.setItem(STORAGE_CUSTOM_KEY, JSON.stringify(list)); } catch (e) {}
+  scheduleCloudSync();
 }
 
 function loadExternalDict() {
@@ -1588,9 +1849,8 @@ function loadStats() {
 }
 
 function saveStats(st) {
-  try {
-    localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(st));
-  } catch (e) {}
+  try { localStorage.setItem(STORAGE_STATS_KEY, JSON.stringify(st)); } catch (e) {}
+  scheduleCloudSync();
 }
 
 let customWords = loadCustomDict();
@@ -1983,23 +2243,37 @@ function togglePause(forceState) {
   }
 }
 
-// Bỏ qua lượt: chuyển quyền chơi cho đối thủ và khởi động lại đồng hồ lượt mới.
-function skipCurrentTurn(actor = null, isRemote = false) {
+// Bỏ qua lượt: đổi sang một từ khởi đầu mới rồi chuyển lượt cho đối thủ/máy.
+function pickDifferentStartWord(currentWord) {
+  const current = normalizePhrase(currentWord || "");
+  const alternatives = Array.from(dictionarySet).filter(word => word !== current && getSyllables(word).length === 2);
+  if (alternatives.length) {
+    return alternatives[Math.floor(Math.random() * alternatives.length)];
+  }
+  return pickRandomStartWord();
+}
+
+function skipCurrentTurn(actor = null, isRemote = false, receivedStartWord = null) {
   if (!state.started || state.gameOver || state.isPaused) return;
   const skippingActor = actor || state.currentTurn;
   if (skippingActor !== state.currentTurn) return;
   if (!isRemote && !isHumanTurnNow()) return;
 
+  // Bên thực hiện bỏ lượt chọn từ mới; trong đấu online gửi từ này để hai máy đồng bộ.
+  const nextStartWord = normalizePhrase(receivedStartWord || pickDifferentStartWord(state.initialWord)) || pickRandomStartWord();
   if (state.mode === "online" && !isRemote) {
-    sendOnline({ type: "skip_turn" });
+    sendOnline({ type: "skip_turn", startWord: nextStartWord });
   }
 
   clearAiTimeout();
   clearFocusTimeout();
+  state.initialWord = nextStartWord;
+  state.chain = [{ word: nextStartWord, by: "system" }];
+  state.usedSet = new Set([nextStartWord]);
   state.currentTurn = skippingActor === "p1" ? "p2" : "p1";
   elWordInput.value = "";
   elHintsBox.innerHTML = "";
-  setFeedback("Bạn đã bỏ qua lượt. Đến lượt đối thủ!", "warn");
+  setFeedback(`Đã bỏ qua lượt. Từ ghép mới: "${nextStartWord}". Đến lượt đối thủ!`, "warn");
   renderGame();
   startTimer(false);
 
@@ -2010,17 +2284,14 @@ function skipCurrentTurn(actor = null, isRemote = false) {
   }
 }
 
-// Nhận thua: kết thúc ván ngay; xác định thắng/thua theo chế độ chơi.
+// Nhận thua: kết thúc ván và xác định người thắng theo chế độ chơi.
 function concedeCurrentTurn(actor = null, isRemote = false) {
   if (!state.started || state.gameOver || state.isPaused) return;
   const concedingActor = actor || state.currentTurn;
   if (concedingActor !== state.currentTurn) return;
   if (!isRemote && !isHumanTurnNow()) return;
 
-  if (!isRemote) {
-    const confirmed = window.confirm("Bạn chắc chắn muốn nhận thua ván đấu này?");
-    if (!confirmed) return;
-  }
+  if (!isRemote && !window.confirm("Bạn chắc chắn muốn nhận thua ván đấu này?")) return;
 
   if (state.mode === "online" && !isRemote) {
     sendOnline({ type: "concede" });
@@ -2346,9 +2617,6 @@ function renderGame() {
   elWordInput.disabled = !canType;
   elBtnSubmit.disabled = !canType;
   document.getElementById("btnHint").disabled = !canType || state.hintsLeft <= 0;
-
-  // Hai lựa chọn này cũng khả dụng trong chế độ đấu với máy,
-  // nhưng chỉ người chơi được thao tác khi đang đến lượt mình.
   document.getElementById("btnSkipTurn").disabled = !canType;
   document.getElementById("btnConcede").disabled = !canType;
   elBtnPauseResume.disabled = !state.started || state.gameOver || state.mode === "online";
@@ -2897,17 +3165,17 @@ function setupConnectionHandlers(c) {
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
         submitWord(cleanText(data.word, 40), remoteActor, true, Number(data.gained));
         break;
-      case "timeout":
-        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
-        endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
-        break;
       case "skip_turn":
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
-        skipCurrentTurn(remoteActor, true);
+        skipCurrentTurn(remoteActor, true, cleanText(data.startWord, 40));
         break;
       case "concede":
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
         concedeCurrentTurn(remoteActor, true);
+        break;
+      case "timeout":
+        if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
+        endGame(true, "Đối thủ đã hết thời gian suy nghĩ! Bạn thắng!");
         break;
       case "request_restart":
         if (isHost) {
@@ -3250,6 +3518,11 @@ document.querySelectorAll(".modal-backdrop").forEach(bg => {
 document.getElementById("btnRules").onclick = () => openModal("rulesModal");
 document.getElementById("btnDict").onclick = () => openModal("dictModal");
 document.getElementById("btnStats").onclick = () => openModal("statsModal");
+document.getElementById("btnCloudAccount").onclick = () => openModal("cloudAuthModal");
+document.getElementById("btnCloudLogin").onclick = () => handleCloudLogin().catch(err => setCloudStatus(err.message, true));
+document.getElementById("btnCloudRegister").onclick = () => handleCloudRegister().catch(err => setCloudStatus(err.message, true));
+document.getElementById("btnCloudLogout").onclick = handleCloudLogout;
+document.getElementById("btnCloudSyncNow").onclick = () => syncLocalDataToCloud().catch(err => setCloudStatus("Lỗi đồng bộ: " + err.message, true));
 document.getElementById("btnProfile").onclick = () => openModal("profileModal");
 document.getElementById("btnEditP1").onclick = () => openModal("profileModal");
 document.getElementById("btnEditP2").onclick = () => openModal("profileModal");
@@ -3315,8 +3588,6 @@ document.getElementById("btnResetStats").onclick = () => {
 };
 
 elBtnSubmit.onclick = () => submitWord(elWordInput.value);
-document.getElementById("btnSkipTurn").onclick = () => skipCurrentTurn();
-document.getElementById("btnConcede").onclick = () => concedeCurrentTurn();
 elWordInput.addEventListener("input", updateLivePreview);
 elWordInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") {
@@ -3336,6 +3607,8 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+document.getElementById("btnSkipTurn").onclick = () => skipCurrentTurn();
+document.getElementById("btnConcede").onclick = () => concedeCurrentTurn();
 document.getElementById("btnHint").onclick = useHint;
 elBtnPauseResume.onclick = () => togglePause();
 document.getElementById("btnOverlayResume").onclick = () => togglePause(false);
@@ -3470,9 +3743,13 @@ if (roomParam) {
   elJoinCodeInput.value = roomParam;
   isHost = false;
   initPeer();
-} else {
+ } else {
   setupRound(pickRandomStartWord(), true, false); // tải trang: chờ bấm "Bắt đầu chơi"
 }
+initializeCloudSync().catch(err => {
+  console.error("Cloud initialization error:", err);
+  setCloudStatus("Không thể khởi tạo đồng bộ: " + (err.message || "Lỗi"), true);
+});
 </script>
 </body>
 </html>
