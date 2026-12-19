@@ -4,8 +4,34 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nối Từ &amp; Nối Từ Online</title>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js" onerror="var f=document.createElement('script');f.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(f);"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// Tải thư viện ngoài KHÔNG chặn trang: nếu CDN chậm/bị chặn thì game vẫn chạy bình thường.
+function loadLib(urls, isReady, timeoutMs) {
+  return new Promise(function (resolve) {
+    var i = 0;
+    (function next() {
+      if (isReady()) return resolve(true);
+      if (i >= urls.length) return resolve(false);
+      var s = document.createElement("script");
+      var done = false;
+      s.src = urls[i++];
+      s.async = true;
+      var timer = setTimeout(function () { if (!done) { done = true; next(); } }, timeoutMs || 8000);
+      s.onload = function () { if (done) return; done = true; clearTimeout(timer); resolve(isReady()); };
+      s.onerror = function () { if (done) return; done = true; clearTimeout(timer); next(); };
+      document.head.appendChild(s);
+    })();
+  });
+}
+window.peerReady = loadLib([
+  "https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js",
+  "https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"
+], function () { return typeof Peer !== "undefined"; });
+window.supabaseReady = loadLib([
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2",
+  "https://unpkg.com/@supabase/supabase-js@2"
+], function () { return !!(window.supabase && window.supabase.createClient); });
+</script>
 <style>
 :root {
   --bg: #f6f4ef;
@@ -288,6 +314,20 @@ select:disabled {
 
 .pause-overlay.active {
   display: flex;
+}
+.pause-overlay.active#startOverlay {
+  z-index: 1000;
+  pointer-events: auto;
+}
+#startOverlay .pause-actions,
+#startOverlay #btnStartGame {
+  position: relative;
+  z-index: 1001;
+  pointer-events: auto;
+}
+#startOverlay #btnStartGame {
+  min-height: 44px;
+  touch-action: manipulation;
 }
 
 .pause-overlay h2 {
@@ -1659,6 +1699,7 @@ async function handleCloudRegister() {
 }
 
 async function initializeCloudSync() {
+  await window.supabaseReady;
   if (!initSupabaseClient()) {
     setCloudStatus("Chưa cấu hình Supabase. Điền Project URL và Publishable key để bật đồng bộ.", true);
     updateCloudAccountUI();
@@ -2243,37 +2284,42 @@ function togglePause(forceState) {
   }
 }
 
-// Bỏ qua lượt: đổi sang một từ khởi đầu mới rồi chuyển lượt cho đối thủ/máy.
-function pickDifferentStartWord(currentWord) {
-  const current = normalizePhrase(currentWord || "");
-  const alternatives = Array.from(dictionarySet).filter(word => word !== current && getSyllables(word).length === 2);
-  if (alternatives.length) {
-    return alternatives[Math.floor(Math.random() * alternatives.length)];
-  }
-  return pickRandomStartWord();
+// Bỏ qua lượt: chốt chuỗi cũ tại từ hiện tại, sau đó thêm một từ khởi đầu mới.
+function pickDifferentContinuationWord() {
+  const currentWord = normalizePhrase(state.chain[state.chain.length - 1]?.word || "");
+  const candidates = Array.from(dictionarySet).filter(word => {
+    return word !== currentWord && !state.usedSet.has(word) && getSyllables(word).length === 2;
+  });
+  if (!candidates.length) return "";
+  return candidates[Math.floor(Math.random() * candidates.length)];
 }
 
-function skipCurrentTurn(actor = null, isRemote = false, receivedStartWord = null) {
+function skipCurrentTurn(actor = null, isRemote = false, receivedWord = null) {
   if (!state.started || state.gameOver || state.isPaused) return;
   const skippingActor = actor || state.currentTurn;
   if (skippingActor !== state.currentTurn) return;
   if (!isRemote && !isHumanTurnNow()) return;
 
-  // Bên thực hiện bỏ lượt chọn từ mới; trong đấu online gửi từ này để hai máy đồng bộ.
-  const nextStartWord = normalizePhrase(receivedStartWord || pickDifferentStartWord(state.initialWord)) || pickRandomStartWord();
+  // Từ mới là một từ khởi đầu độc lập; chuỗi cũ vẫn được giữ nguyên đến từ hiện tại.
+  const nextWord = normalizePhrase(receivedWord || pickDifferentContinuationWord());
+  if (!nextWord || getSyllables(nextWord).length !== 2 || state.usedSet.has(nextWord)) {
+    if (!isRemote) setFeedback("Không tìm được từ ghép mới chưa sử dụng. Vui lòng thử lại!", "err");
+    return;
+  }
+
   if (state.mode === "online" && !isRemote) {
-    sendOnline({ type: "skip_turn", startWord: nextStartWord });
+    sendOnline({ type: "skip_turn", word: nextWord });
   }
 
   clearAiTimeout();
   clearFocusTimeout();
-  state.initialWord = nextStartWord;
-  state.chain = [{ word: nextStartWord, by: "system" }];
-  state.usedSet = new Set([nextStartWord]);
+  // Không xóa các từ đã ghép: thêm từ khởi đầu mới vào cuối chuỗi làm mốc tiếp theo.
+  state.chain.push({ word: nextWord, by: "system" });
+  state.usedSet.add(nextWord);
   state.currentTurn = skippingActor === "p1" ? "p2" : "p1";
   elWordInput.value = "";
   elHintsBox.innerHTML = "";
-  setFeedback(`Đã bỏ qua lượt. Từ ghép mới: "${nextStartWord}". Đến lượt đối thủ!`, "warn");
+  setFeedback(`Đã bỏ qua lượt. Chuỗi cũ dừng tại từ trước đó; từ ghép mới là "${nextWord}". Đến lượt đối thủ!`, "warn");
   renderGame();
   startTimer(false);
 
@@ -2401,7 +2447,9 @@ function refreshStartOverlay() {
     }
   }
   text.textContent = msg;
-  btn.disabled = !canStart;
+  // PvE/PvP luôn có thể bắt đầu; Online chỉ bắt đầu khi đã kết nối đúng vai trò.
+  btn.disabled = state.mode === "online" ? !canStart : false;
+  btn.style.pointerEvents = "auto";
 }
 
 function beginGame() {
@@ -2989,8 +3037,15 @@ function initPeer(attempt = 0) {
   if (attempt === 0) chatClear();
 
   if (typeof Peer === "undefined") {
-    setOnlineStatus("Không tải được thư viện chơi trực tuyến. Hãy kiểm tra mạng rồi tải lại trang.");
+    setOnlineStatus("Đang tải thư viện chơi trực tuyến...");
     refreshStartOverlay();
+    window.peerReady.then(function (ok) {
+      if (ok) { initPeer(attempt); }
+      else {
+        setOnlineStatus("Không tải được thư viện chơi trực tuyến. Hãy kiểm tra mạng rồi tải lại trang.");
+        refreshStartOverlay();
+      }
+    });
     return;
   }
 
@@ -3167,7 +3222,7 @@ function setupConnectionHandlers(c) {
         break;
       case "skip_turn":
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
-        skipCurrentTurn(remoteActor, true, cleanText(data.startWord, 40));
+        skipCurrentTurn(remoteActor, true, cleanText(data.word, 40));
         break;
       case "concede":
         if (!state.started || state.gameOver || state.currentTurn !== remoteActor) return;
@@ -3618,6 +3673,7 @@ document.getElementById("btnOverlayRestart").onclick = restartFromBeginning;
 document.getElementById("btnModalRestart").onclick = restartFromBeginning;
 
 document.getElementById("btnStartGame").onclick = beginGame;
+document.getElementById("btnStartGame").addEventListener("click", (event) => { event.preventDefault(); beginGame(); });
 document.getElementById("btnNewGame").onclick = () => startNewGame(null, true);
 document.getElementById("btnOverlayNewGame").onclick = () => startNewGame(null, true);
 document.getElementById("btnPlayAgain").onclick = () => startNewGame(null, true);
@@ -3746,6 +3802,7 @@ if (roomParam) {
  } else {
   setupRound(pickRandomStartWord(), true, false); // tải trang: chờ bấm "Bắt đầu chơi"
 }
+refreshStartOverlay(); // luôn hiển thị nút Bắt đầu chơi khi chưa vào ván
 initializeCloudSync().catch(err => {
   console.error("Cloud initialization error:", err);
   setCloudStatus("Không thể khởi tạo đồng bộ: " + (err.message || "Lỗi"), true);
