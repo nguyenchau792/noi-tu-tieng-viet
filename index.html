@@ -2050,8 +2050,32 @@ let state = {
   p1Score: 0,
   p2Score: 0,
   combo: 1,
+  wordsConnected: { p1: 0, p2: 0 }, // số từ ghép mỗi người đã nối trong ván
+  skipsLeft: { p1: 0, p2: 0 },      // lượt bỏ qua đang có (cứ 5 từ nối được = +1)
   turnStartTime: Date.now()
 };
+
+const WORDS_PER_SKIP = 5;
+
+// Người đang xem/bấm nút: PvE = người chơi 1, Online = vai của máy này, PvP = người đang tới lượt.
+function getViewerActor() {
+  if (state.mode === "online") return isHost ? "p1" : "p2";
+  if (state.mode === "pvp") return state.currentTurn;
+  return "p1";
+}
+
+function updateSkipButton() {
+  const btn = document.getElementById("btnSkipTurn");
+  if (!btn) return;
+  const actor = getViewerActor();
+  const skips = state.skipsLeft[actor] || 0;
+  const progress = (state.wordsConnected[actor] || 0) % WORDS_PER_SKIP;
+  btn.disabled = !isHumanTurnNow() || skips <= 0;
+  btn.textContent = `⏭ Bỏ qua lượt (${skips}) · ${progress}/${WORDS_PER_SKIP}`;
+  btn.title = skips > 0
+    ? `Bạn có ${skips} lượt bỏ qua`
+    : `Nối đủ ${WORDS_PER_SKIP} từ ghép để nhận 1 lượt bỏ qua (hiện ${progress}/${WORDS_PER_SKIP})`;
+}
 
 let peer = null;
 let conn = null;
@@ -2299,6 +2323,10 @@ function skipCurrentTurn(actor = null, isRemote = false, receivedWord = null) {
   const skippingActor = actor || state.currentTurn;
   if (skippingActor !== state.currentTurn) return;
   if (!isRemote && !isHumanTurnNow()) return;
+  if (!isRemote && (state.skipsLeft[skippingActor] || 0) <= 0) {
+    setFeedback(`Cần nối đủ ${WORDS_PER_SKIP} từ ghép để nhận 1 lượt bỏ qua!`, "warn");
+    return;
+  }
 
   // Từ mới là một từ khởi đầu độc lập; chuỗi cũ vẫn được giữ nguyên đến từ hiện tại.
   const nextWord = normalizePhrase(receivedWord || pickDifferentContinuationWord());
@@ -2310,6 +2338,8 @@ function skipCurrentTurn(actor = null, isRemote = false, receivedWord = null) {
   if (state.mode === "online" && !isRemote) {
     sendOnline({ type: "skip_turn", word: nextWord });
   }
+
+  state.skipsLeft[skippingActor] = Math.max(0, (state.skipsLeft[skippingActor] || 0) - 1);
 
   clearAiTimeout();
   clearFocusTimeout();
@@ -2408,6 +2438,8 @@ function setupRound(startWord, isFreshRound = true, begin = true) {
   state.gameOver = false;
   state.lastOutcome = null;
   state.hintsLeft = 3;
+  state.wordsConnected = { p1: 0, p2: 0 };
+  state.skipsLeft = { p1: 0, p2: 0 };
   state.score = 0;
   state.p1Score = 0;
   state.p2Score = 0;
@@ -2665,7 +2697,7 @@ function renderGame() {
   elWordInput.disabled = !canType;
   elBtnSubmit.disabled = !canType;
   document.getElementById("btnHint").disabled = !canType || state.hintsLeft <= 0;
-  document.getElementById("btnSkipTurn").disabled = !canType;
+  updateSkipButton();
   document.getElementById("btnConcede").disabled = !canType;
   elBtnPauseResume.disabled = !state.started || state.gameOver || state.mode === "online";
   refreshStartOverlay();
@@ -2748,6 +2780,17 @@ function submitWord(rawInput, actor = null, isRemote = false, remoteGain = null)
   state.usedSet.add(fullWord);
   elWordInput.value = "";
   elHintsBox.innerHTML = "";
+
+  // Cứ nối được 5 từ ghép thì tích 1 lượt bỏ qua
+  if (who === "p1" || who === "p2") {
+    state.wordsConnected[who] = (state.wordsConnected[who] || 0) + 1;
+    if (state.wordsConnected[who] % WORDS_PER_SKIP === 0) {
+      state.skipsLeft[who] = (state.skipsLeft[who] || 0) + 1;
+      if (!(state.mode === "pve" && who === "p2")) {
+        showToast(`Nối đủ ${WORDS_PER_SKIP} từ! +1 lượt bỏ qua (hiện có ${state.skipsLeft[who]})`);
+      }
+    }
+  }
 
   const elapsedSec = (Date.now() - state.turnStartTime) / 1000;
   let gainedPoints = 10;
